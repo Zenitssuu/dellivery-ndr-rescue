@@ -1,0 +1,24 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI agent that rescues failed COD deliveries (NDRs) over chat, writes outcomes back to the TMS, with an ops console.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "start": "node server/index.js",
+    "migrate": "node --env-file-if-exists=.env server/db/migrate.js",
+    "test": "node --test \"server/test/**/*.test.js\"",
+    "build": "npm --prefix web install && npm --prefix web run build"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "express": "^5.3.0",
+    "node-cron": "^4.6.0",
+    "pg": "^8.23.1",
+    "twilio": "^6.4.1"
+  }
+}
