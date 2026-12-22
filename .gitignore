@@ -1,0 +1,15 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# organizer data (kept local)
+pilot_pack/
+
+# deps & builds
+node_modules/
+dist/
+build/
+coverage/
+.DS_Store
+*.log
