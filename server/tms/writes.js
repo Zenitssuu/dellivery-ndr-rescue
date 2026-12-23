@@ -33,9 +33,9 @@ export async function performWrite({ client, awb, action, payload, conversationI
   const key = idempotencyKey({ tenantId, awb, action, payload });
 
   await query(
-    `INSERT INTO tms_write (tenant_id, awb, action, idempotency_key, payload)
-     VALUES ($1,$2,$3,$4,$5) ON CONFLICT (idempotency_key) DO NOTHING`,
-    [tenantId, awb, action, key, payload],
+    `INSERT INTO tms_write (tenant_id, awb, action, idempotency_key, payload, conversation_id)
+     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (idempotency_key) DO NOTHING`,
+    [tenantId, awb, action, key, payload, conversationId],
   );
   const { rows: [row] } = await query('SELECT * FROM tms_write WHERE idempotency_key=$1', [key]);
   if (row.status === 'succeeded') {
@@ -82,7 +82,7 @@ export async function retryPendingWrites({ clientFor, limit = 20 }) {
   for (const w of rows) {
     const client = await clientFor(w.tenant_id);
     if (!client) continue;
-    await performWrite({ client, awb: w.awb, action: w.action, payload: w.payload });
+    await performWrite({ client, awb: w.awb, action: w.action, payload: w.payload, conversationId: w.conversation_id });
   }
   return rows.length;
 }

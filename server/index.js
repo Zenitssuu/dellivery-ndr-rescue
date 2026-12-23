@@ -8,9 +8,13 @@ import { query } from './db/index.js';
 import { mainTenant, clientFor } from './tms/tenants.js';
 import { pollTick } from './tms/ingest.js';
 import { retryPendingWrites } from './tms/writes.js';
+import { evalRouter } from './routes/eval.js';
+import { runReminders, reconcileWritingConversations } from './agent/jobs.js';
 
 const app = express();
 app.use(express.json({ limit: '200kb' }));
+
+app.use('/api/eval', evalRouter);
 
 app.get('/healthz', async (_req, res) => {
   try {
@@ -57,7 +61,13 @@ async function startJobs() {
       polling = false;
     }
   });
-  cron.schedule('*/2 * * * *', () => retryPendingWrites({ clientFor }).catch((e) => console.warn('write retry failed:', e.message)));
+  cron.schedule('*/2 * * * *', async () => {
+    try {
+      await retryPendingWrites({ clientFor });
+      await reconcileWritingConversations();
+    } catch (e) { console.warn('write retry failed:', e.message); }
+  });
+  cron.schedule('* * * * *', () => runReminders().catch((e) => console.warn('reminders failed:', e.message)));
 }
 
 const port = Number(process.env.PORT || 3000);

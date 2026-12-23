@@ -9,13 +9,13 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 |---|---|
 | M1 Discovery note | ✅ `docs/discovery.md` |
 | M2 TMS integration (retries, backoff, rate limit, pagination, idempotent writes) | ✅ client + write ledger + tests |
-| M3 Conversation agent | 🚧 Day 2 |
-| M4 Write-back + per-shipment timeline | 🟡 write-back and timeline store done; agent wiring Day 2 |
+| M3 Conversation agent | ✅ all 5 reasons, 4 languages, confirm step, one reminder → hand-off, STOP/abuse/off-topic |
+| M4 Write-back + per-shipment timeline | ✅ idempotent write-back after an explicit yes; every event on the timeline |
 | M5 Ops console | ⏳ Day 3 |
-| M6 Safety (PII masking, no false promises, STOP) | ⏳ Day 2 |
-| G1 Eval harness + ₹/rescue | ⏳ Day 4 |
+| M6 Safety (PII masking, no false promises, STOP) | ✅ masked LLM input + logs, template-only replies, STOP → TMS opt-out |
+| G1 Eval harness + ₹/rescue | ✅ 300/300 on the samples, ₹0.05 per rescued shipment ([report](docs/eval-report.md)) |
 | G2 Per-brand config | ⏳ Day 3 |
-| Bonus: voice call, pincode check, Hindi/Tamil script | 🟡 pincode check in client; rest Day 4 |
+| Bonus: voice call, pincode check, Hindi/Tamil script | 🟡 pincode check ✅, Hindi/Tamil script replies ✅, voice call Day 4 |
 
 ## Setup
 Requires Node 20+ and a Postgres database (Neon free tier works).
@@ -27,7 +27,22 @@ npm run migrate               # creates tables
 npm test                      # unit + chaos tests (no network)
 npm run dev                   # http://localhost:3000
 node --env-file=.env server/scripts/smoke-tms.js   # live check against the TMS sandbox
+npm run eval:rules            # replay the 300 sample conversations, rules only (free)
+npm run eval                  # same with Claude (≈ $0.10) -> docs/eval-report.md
+npm run e2e                   # drive /api/eval against a running server + the real TMS
 ```
+
+## Grader test hooks
+Set `EVAL_HOOKS_ENABLED=true`.
+- `POST /api/eval/conversations` with `{"awb", "tms_api_key"}` returns `{"conversation_id", "messages": [{"text"}]}`
+- `POST /api/eval/conversations/{id}/messages` with `{"text"}` returns `{"messages": [{"text"}]}` after any TMS write-back has finished
+
+## How the agent decides
+1. **Hard rules first, with no model involved:** STOP (exact), HELP, abuse and discount/refund requests.
+2. **Claude Haiku 5.5** reads the customer's message *after PII masking*. Names, phones and any run of 3+ digits become tokens such as `<NUM_1>`. It returns structured fields only: intent, language, day offset, slot, and address parts.
+3. **A state machine in code** checks the date rules (IST, today to +3 days, no Sunday) and the pincode (TMS serviceability endpoint), then asks the customer to confirm. Nothing is written to the TMS before an explicit yes.
+4. **Replies are vetted templates** in English, Hindi (Devanagari), Hinglish and Tamil. The model never writes customer-facing text, so it cannot promise a refund, discount or free delivery.
+5. **Silence** gets one reminder after 60 min, then a hand-off to the ops desk 120 min after that.
 
 ## How the TMS integration stays safe
 - **Rate limit:** a sliding window at 28 requests/min per API key (the TMS allows 30). A `429` pauses every caller on that key for `Retry-After`.
@@ -41,3 +56,4 @@ node --env-file=.env server/scripts/smoke-tms.js   # live check against the TMS 
 | 22 Dec | Claude Code | Read the brief and the pilot pack; profiled the dataset | Checked the numbers against the raw files |
 | 23 Dec | Claude Code | Probed the TMS sandbox (idempotency, date window, pincode endpoint) | Confirmed that a write without a key double-books, and that a repeated key returns `idempotent-replay` |
 | 23 Dec | Claude Code | Scaffolded the schema, TMS client, write ledger, poller and tests | Reviewed the retry and idempotency logic; ran the chaos test and a live smoke test |
+| 24 Dec | Claude Code | Built the agent: templates in 4 languages, rules, Claude extraction, state machine, eval harness, `/api/eval` hooks | Replayed all 300 samples plus 12 new phrasings; ran live end-to-end scenarios against the TMS; fixed the opt-out scope after the sandbox's shared phone number blocked later tests |
