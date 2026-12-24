@@ -70,6 +70,13 @@ const T = {
     hi: (c) => `नमस्ते ${c.name}, हम ${c.brand} डिलीवरी सपोर्ट से बात कर रहे हैं। ऑर्डर (${c.item}, ₹${c.cod}) की डिलीवरी के समय नकद तैयार नहीं था। आप ऑनलाइन भुगतान कर सकते हैं (हम सुरक्षित पेमेंट लिंक भेजेंगे), या नकद के लिए नया दिन और समय बता दीजिए।`,
     ta: (c) => `வணக்கம் ${c.name}, இது ${c.brand} டெலிவரி உதவி. உங்கள் ஆர்டர் (${c.item}, ₹${c.cod}) டெலிவரியின் போது பணம் தயாராக இல்லை. ஆன்லைனில் செலுத்தலாம் (பாதுகாப்பான பேமெண்ட் லிங்க் அனுப்புவோம்), அல்லது பணம் செலுத்த புதிய நாள், நேரம் சொல்லுங்கள்.`,
   },
+  // Same reason, for brands that don't allow switching to prepaid: no online-payment offer.
+  'opening.COD_NOT_READY_CASH': {
+    en: (c) => `Hi ${c.name}, this is ${c.brand} delivery support. The cash for your order (${c.item}, ₹${c.cod}) wasn't ready at delivery. When should we come again? Pick a day (${fmtDates(c.dates, 'en')}) and a time: morning, afternoon or evening.`,
+    hinglish: (c) => `Hi ${c.name}, ${c.brand} delivery support se baat kar rahe hain. Order (${c.item}, ₹${c.cod}) ke time cash ready nahi tha. Dobara kab aayein? Din batayein (${fmtDates(c.dates, 'hinglish')}) aur time: subah, dopahar ya shaam.`,
+    hi: (c) => `नमस्ते ${c.name}, हम ${c.brand} डिलीवरी सपोर्ट से बात कर रहे हैं। ऑर्डर (${c.item}, ₹${c.cod}) की डिलीवरी के समय नकद तैयार नहीं था। हम दोबारा कब आएँ? दिन बताइए (${fmtDates(c.dates, 'hi')}) और समय: सुबह, दोपहर या शाम।`,
+    ta: (c) => `வணக்கம் ${c.name}, இது ${c.brand} டெலிவரி உதவி. உங்கள் ஆர்டர் (${c.item}, ₹${c.cod}) டெலிவரியின் போது பணம் தயாராக இல்லை. மீண்டும் எப்போது வரலாம்? நாள் (${fmtDates(c.dates, 'ta')}) மற்றும் நேரம்: காலை, மதியம் அல்லது மாலை.`,
+  },
 
   // ---------- re-attempt ----------
   ask_when: {
@@ -276,3 +283,20 @@ export function say(key, lang, ctx = {}) {
 }
 
 export const TEMPLATE_KEYS = Object.keys(T);
+
+// Brand tone (G2). Templates are written "friendly"; formal and concise are light, safe rewrites.
+const GREET = { en: /^Hi /, hinglish: /^Hi / };
+export function applyTone(text, tone, lang) {
+  if (!tone || tone === 'friendly') return text;
+  let t = text;
+  if (tone === 'formal') {
+    if (lang === 'en') t = t.replace(GREET.en, 'Dear ').replace(/ Thank you!$/, ' Thank you.').replace(/^Sure\. /, 'Certainly. ').replace(/^Got it, /, 'Noted, ');
+    if (lang === 'hinglish') t = t.replace(GREET.hinglish, 'Namaste ').replace(/Thank you!$/, 'Dhanyavaad.');
+    return t;
+  }
+  if (tone === 'concise') {
+    // Drop the courtesy tail ("Thank you!", "धन्यवाद!") and greeting name line stays.
+    return t.replace(/\s*(Thank you!|Thank you\.|धन्यवाद!|நன்றி!)$/, '');
+  }
+  return t;
+}

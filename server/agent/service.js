@@ -6,7 +6,7 @@ import { decide, afterWrite, mergeExtractions, todayLabel } from './engine.js';
 import { extractByRules, confirmation as ruleConfirmation } from './rules.js';
 import { extractWithLlm, MODEL } from './llm.js';
 import { Masker, maskForLog } from './pii.js';
-import { say } from './templates.js';
+import { say, applyTone } from './templates.js';
 import { normalizeLang } from './language.js';
 import { nextValidDates } from '../lib/dates.js';
 import { addTimeline } from '../lib/timeline.js';
@@ -29,7 +29,7 @@ export function phoneHash(tenantId, phone) {
 
 export async function brandConfig(brand) {
   const { rows: [b] } = await query('SELECT * FROM brand_config WHERE brand=$1', [brand]);
-  return b || { brand, tone: 'warm, short, respectful', allowed_actions: ['reattempt', 'address_update', 'prepaid', 'rto'], languages: ['en', 'hi', 'hinglish', 'ta'] };
+  return b || { brand, tone: 'friendly', allowed_actions: ['reattempt', 'address_update', 'prepaid', 'rto'], languages: ['en', 'hi', 'hinglish', 'ta'] };
 }
 
 function openingLanguage(ndr, brand) {
@@ -53,6 +53,7 @@ function snapshot(conv, ndr, brand, now = new Date()) {
     city: ndr.address?.city,
     language: conv.language,
     allowedActions: brand.allowed_actions,
+    allowedLanguages: brand.languages,
     now,
   };
 }
@@ -76,7 +77,8 @@ async function shipmentOptedOut(tenantId, awb) {
 // Single place that decides whether we may message this customer (see scope note above).
 export async function optedOutFor({ channel, tenantId, awb, phone }) {
   if (await shipmentOptedOut(tenantId, awb)) return true;
-  if (channel === 'eval') return false;
+  // Grader- and demo-opened chats are about one named sandbox shipment (all sandbox NDRs share a phone).
+  if (channel === 'eval' || channel === 'demo') return false;
   return isOptedOut(tenantId, phone || '');
 }
 
@@ -104,10 +106,12 @@ export async function startConversation({ client, awb, ndr: givenNdr, channel = 
     return { conversation: conv, messages: [] };
   }
   const snap = snapshot(conv, ndr, brand);
-  const text = say(`opening.${ndr.reason_code}`, lang, {
+  const openingKey = ndr.reason_code === 'COD_NOT_READY' && !brand.allowed_actions.includes('prepaid')
+    ? 'opening.COD_NOT_READY_CASH' : `opening.${ndr.reason_code}`;
+  const text = applyTone(say(openingKey, lang, {
     name: snap.customerFirstName, brand: ndr.brand, item: snap.item, cod: snap.cod, dates: nextValidDates(),
-  });
-  await addMessage(conv.id, 'agent', text, { key: `opening.${ndr.reason_code}` });
+  }), brand.tone, lang);
+  await addMessage(conv.id, 'agent', text, { key: openingKey });
   await addTimeline({ tenantId, awb: ndr.awb, conversationId: conv.id, type: 'CONTACTED', detail: { channel, language: lang, reason_code: ndr.reason_code } });
   return { conversation: conv, messages: [{ text }] };
 }
@@ -182,6 +186,7 @@ export async function handleCustomerMessage({ conversationId, text, clientFor })
     }
 
     for (const e of d.events) await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: e.type, detail: e.detail || {} });
+    for (const r of d.replies) r.text = applyTone(r.text, brand.tone, d.language);
     for (const r of d.replies) await addMessage(conv.id, 'agent', r.text, { key: r.key, extraction: { intent: ex.intent, source: ex.source } });
 
     await query(

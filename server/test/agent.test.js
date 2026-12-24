@@ -92,3 +92,19 @@ test('every template renders in every language', () => {
   const ctx = { name: 'A', brand: 'B', item: 'Kurta', cod: 399, dates: ['2026-12-28'], date: '2026-12-28', slot: 'morning', pincode: '41102', reason: 'sunday', address: { line1: 'Flat 1', landmark: 'ATM', city: 'Pune', pincode: '411021' } };
   for (const k of TEMPLATE_KEYS) for (const l of LANGS) assert.ok(say(k, l, ctx).length > 5, `${k}/${l}`);
 });
+
+test('brand tone rewrites safely and keeps meaning', async () => {
+  const { applyTone } = await import('../agent/templates.js');
+  const t = 'Hi Asha, this is boAt delivery support. Thank you!';
+  assert.equal(applyTone(t, 'friendly', 'en'), t);
+  assert.match(applyTone(t, 'formal', 'en'), /^Dear Asha/);
+  assert.doesNotMatch(applyTone(t, 'concise', 'en'), /Thank you/);
+});
+
+test('brand without Tamil replies in its allowed language', async () => {
+  const conv = { state: 'opened', draft: {}, reasonCode: 'CUSTOMER_NOT_REACHABLE', brand: 'B', cod: 399, now: MONDAY, language: 'en', allowedLanguages: ['en', 'hi'] };
+  const t = 'நாளை காலை வாங்க';
+  const d = await decide(conv, t, extractByRules(t, { now: MONDAY }));
+  assert.notEqual(d.language, 'ta');
+  assert.doesNotMatch(d.replies.map((r) => r.text).join(' '), /[\u0B80-\u0BFF]/);
+});

@@ -11,11 +11,18 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 | M2 TMS integration (retries, backoff, rate limit, pagination, idempotent writes) | ✅ client + write ledger + tests |
 | M3 Conversation agent | ✅ all 5 reasons, 4 languages, confirm step, one reminder → hand-off, STOP/abuse/off-topic |
 | M4 Write-back + per-shipment timeline | ✅ idempotent write-back after an explicit yes; every event on the timeline |
-| M5 Ops console | ⏳ Day 3 |
+| M5 Ops console | ✅ live list + filters, conversation view, human takeover, ops actions, metrics, per-shipment timeline (`/ops`) |
 | M6 Safety (PII masking, no false promises, STOP) | ✅ masked LLM input + logs, template-only replies, STOP → TMS opt-out |
 | G1 Eval harness + ₹/rescue | ✅ 300/300 on the samples, ₹0.05 per rescued shipment ([report](docs/eval-report.md)) |
-| G2 Per-brand config | ⏳ Day 3 |
+| G2 Per-brand config | ✅ tone, allowed actions, languages per brand (`/ops/brands`) |
 | Bonus: voice call, pincode check, Hindi/Tamil script | 🟡 pincode check ✅, Hindi/Tamil script replies ✅, voice call Day 4 |
+
+## Try it
+| Page | What it is |
+|---|---|
+| `/` | Landing page. **Start a demo chat** creates a real failed delivery in the TMS sandbox and opens the customer's chat. |
+| `/c/<token>` | The customer's WhatsApp-style chat (the link is the only credential, like a tracking link). |
+| `/ops` | Ops console. **Test login:** `ops@dellivery.test` / `rescue-demo-2026` (sandbox data only). |
 
 ## Setup
 Requires Node 20+ and a Postgres database (Neon free tier works).
@@ -25,7 +32,8 @@ cp .env.example .env          # fill in keys (see comments in the file)
 npm install
 npm run migrate               # creates tables
 npm test                      # unit + chaos tests (no network)
-npm run dev                   # http://localhost:3000
+npm run build                 # builds the React app in web/ (served by Express)
+npm run dev                   # http://localhost:3000  (or: cd web && npm run dev, proxies /api to :3000)
 node --env-file=.env server/scripts/smoke-tms.js   # live check against the TMS sandbox
 npm run eval:rules            # replay the 300 sample conversations, rules only (free)
 npm run eval                  # same with Claude (≈ $0.10) -> docs/eval-report.md
@@ -48,7 +56,15 @@ Set `EVAL_HOOKS_ENABLED=true`.
 - **Rate limit:** a sliding window at 28 requests/min per API key (the TMS allows 30). A `429` pauses every caller on that key for `Retry-After`.
 - **Retries:** 5xx errors, timeouts and network errors are retried with exponential backoff plus jitter. A 4xx is a real answer (bad date, unserviceable pincode) and is not retried.
 - **Idempotency:** every write sends `Idempotency-Key = hash(tenant, AWB, action, payload)`. If the TMS applied a write but its response was lost, the retry gets `idempotent-replay: true` back instead of a second booking. A `tms_write` ledger means a write that already succeeded is never sent again, even after a restart. If retries run out, we read the shipment back before calling it failed.
-- **Polling:** the NDR feed is polled with a rotating page cursor (at most 6 pages a minute, leaving budget for writes). The webhook is only a fast path, because it drops events.
+- **Polling:** the feed has no sort or "since" filter and appends new NDRs at the end, so each minute we read the last two pages (new NDRs seen within a minute) plus four pages of a rotating backfill sweep: 6 of the 28 requests/min, leaving budget for writes. A newly seen NDR with a recent failed attempt gets its chat opened automatically. The webhook is only a fast path, because it drops events.
+
+## Ops console
+- **Live list** (refreshes every 5 s) with filters: state, failure reason, language, brand, channel, "needs attention", and AWB/name search.
+- **Conversation view:** the full chat with what the agent read each message as, shipment details (phone masked), live TMS state on demand, the write ledger and the per-shipment timeline.
+- **Human takeover:** an ops reply takes the chat over and the bot goes quiet; "Return to bot" hands it back. A reply that mentions a discount, refund or free delivery is held for a second confirmation.
+- **Act for the customer:** book a re-attempt, update the address (pincode checked), switch to prepaid or confirm the return, through the same idempotent write path as the bot.
+- **Metrics:** contacted, reply rate, rescued %, returns confirmed, needs-ops, median time to resolve, ₹ LLM cost per rescue, TMS write health, and a breakdown by failure reason.
+- **Brand settings:** tone (friendly / formal / concise), which actions the agent may take (a disallowed one goes to ops, and the COD opening stops offering online payment), and which languages it replies in.
 
 ## AI usage log
 | Date | Tool | Used for | What I checked or changed |
@@ -57,3 +73,4 @@ Set `EVAL_HOOKS_ENABLED=true`.
 | 23 Dec | Claude Code | Probed the TMS sandbox (idempotency, date window, pincode endpoint) | Confirmed that a write without a key double-books, and that a repeated key returns `idempotent-replay` |
 | 23 Dec | Claude Code | Scaffolded the schema, TMS client, write ledger, poller and tests | Reviewed the retry and idempotency logic; ran the chaos test and a live smoke test |
 | 24 Dec | Claude Code | Built the agent: templates in 4 languages, rules, Claude extraction, state machine, eval harness, `/api/eval` hooks | Replayed all 300 samples plus 12 new phrasings; ran live end-to-end scenarios against the TMS; fixed the opt-out scope after the sandbox's shared phone number blocked later tests |
+| 25 Dec | Claude Code | Built the ops console (React), customer chat page, ops auth, metrics, human takeover, brand config, auto-contact | Clicked through every page in Chrome; checked brand settings change the agent's replies; found new NDRs land at the end of the feed and changed polling to read the tail first |

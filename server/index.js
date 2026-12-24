@@ -10,11 +10,17 @@ import { pollTick } from './tms/ingest.js';
 import { retryPendingWrites } from './tms/writes.js';
 import { evalRouter } from './routes/eval.js';
 import { runReminders, reconcileWritingConversations } from './agent/jobs.js';
+import { opsRouter, demoRouter } from './routes/ops.js';
+import { chatRouter } from './routes/chat.js';
+import { startConversation } from './agent/service.js';
 
 const app = express();
 app.use(express.json({ limit: '200kb' }));
 
 app.use('/api/eval', evalRouter);
+app.use('/api/ops', opsRouter);
+app.use('/api/chat', chatRouter);
+app.use('/api/demo', demoRouter);
 
 app.get('/healthz', async (_req, res) => {
   try {
@@ -48,12 +54,23 @@ async function startJobs() {
   if (process.env.JOBS_ENABLED === 'false') return;
   const client = await mainTenant();
   if (!client) { console.warn('TMS_API_KEY not set: poller disabled'); return; }
+  // Auto-contact: open a chat for each newly seen NDR whose failed attempt is recent enough to rescue.
+  const windowMs = Number(process.env.AUTO_CONTACT_WINDOW_HOURS || 72) * 3600_000;
+  const perTick = Number(process.env.AUTO_CONTACT_PER_TICK || 25);
+  let contactedThisTick = 0;
+  const onNew = async (n) => {
+    if (process.env.AUTO_CONTACT === 'false' || contactedThisTick >= perTick) return;
+    if (Date.now() - new Date(n.attempted_at).getTime() > windowMs) return;
+    contactedThisTick++;
+    await startConversation({ client, awb: n.awb, channel: 'web' }).catch((e) => console.warn('auto-contact failed:', e.message));
+  };
   let polling = false;
   cron.schedule('* * * * *', async () => {
     if (polling) return; // never overlap ticks
     polling = true;
+    contactedThisTick = 0;
     try {
-      const r = await pollTick(client);
+      const r = await pollTick(client, { onNew });
       if (r.fresh) console.log(`poll: ${r.fresh} new NDRs (seen ${r.seen}, next page ${r.nextPage})`);
     } catch (err) {
       console.warn('poll failed:', err.message);

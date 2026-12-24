@@ -24,23 +24,41 @@ export async function upsertNdr(tenantId, n) {
 }
 
 const cursors = new Map();
+const totals = new Map();
 
-export async function pollTick(client, { pagesPerTick = 6, perPage = 50, onNew } = {}) {
+// The feed has no sort or "since" filter and appends new NDRs at the end. So each tick reads the
+// last two pages first (new NDRs are seen within a minute), then spends the rest of its budget on a
+// rotating sweep that backfills everything else. Budget: pagesPerTick reads out of 28/min per key.
+export async function pollTick(client, { pagesPerTick = 6, perPage = 50, tailPages = 2, onNew } = {}) {
   const tenantId = client.tenantId;
   let page = cursors.get(tenantId) || 1;
   let fresh = 0;
   let seen = 0;
+  let reads = 0;
+  const done = new Set();
   await query(`INSERT INTO poll_state (tenant_id, last_run_at) VALUES ($1, now())
                ON CONFLICT (tenant_id) DO UPDATE SET last_run_at = now()`, [tenantId]);
+  const read = async (p) => {
+    const res = await client.listNdrPage({ status: 'open', page: p, perPage });
+    reads++;
+    done.add(p);
+    if (res.total != null) totals.set(tenantId, res.total);
+    for (const n of res.data || []) {
+      seen++;
+      if (await upsertNdr(tenantId, n)) { fresh++; await onNew?.(n); }
+    }
+    return res;
+  };
   try {
-    for (let i = 0; i < pagesPerTick; i++) {
-      const res = await client.listNdrPage({ status: 'open', page, perPage });
-      for (const n of res.data || []) {
-        seen++;
-        if (await upsertNdr(tenantId, n)) { fresh++; await onNew?.(n); }
-      }
+    const total = totals.get(tenantId);
+    if (total != null) {
+      const last = Math.max(1, Math.ceil(total / perPage));
+      for (let p = last; p > Math.max(0, last - tailPages); p--) await read(p);
+    }
+    while (reads < pagesPerTick) {
+      if (done.has(page)) { page = page + 1; if (page > Math.ceil((totals.get(tenantId) || 1) / perPage)) page = 1; if (done.has(page)) break; continue; }
+      const res = await read(page);
       page = res.next_page || 1; // wrap around at the end
-      if (!res.next_page) break;
     }
     cursors.set(tenantId, page);
     await query(`UPDATE poll_state SET last_ok_at = now(), last_error = NULL, ndrs_seen = ndrs_seen + $2 WHERE tenant_id = $1`, [tenantId, fresh]);
@@ -49,7 +67,7 @@ export async function pollTick(client, { pagesPerTick = 6, perPage = 50, onNew }
     await query(`UPDATE poll_state SET last_error = $2 WHERE tenant_id = $1`, [tenantId, err.message]);
     throw err;
   }
-  return { seen, fresh, nextPage: page };
+  return { seen, fresh, nextPage: page, reads };
 }
 
 // Single shipment fetch, used by the eval hook (it names an AWB and a key; we may never have polled it).

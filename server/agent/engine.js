@@ -56,7 +56,8 @@ function allowed(conv, action) {
 }
 
 export async function decide(conv, text, ex, { checkPincode } = {}) {
-  const lang = normalizeLang(ex.language || conv.language);
+  let lang = normalizeLang(ex.language || conv.language);
+  if (conv.allowedLanguages?.length && !conv.allowedLanguages.includes(lang)) lang = conv.allowedLanguages.includes(conv.language) ? conv.language : conv.allowedLanguages[0];
   const r = { replies: [], state: conv.state, pending: conv.pending || null, draft: { ...(conv.draft || {}) }, write: null, language: lang, unclearCount: conv.unclearCount || 0, events: [] };
   const reply = (key, extra) => r.replies.push({ key, text: say(key, lang, ctxFor(conv, extra)) });
 
