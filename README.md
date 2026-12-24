@@ -18,11 +18,13 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 | Bonus: voice call, pincode check, Hindi/Tamil script | 🟡 pincode check ✅, Hindi/Tamil script replies ✅, voice call Day 4 |
 
 ## Try it
+**Live:** https://dellivery-ndr-rescue-4x92.onrender.com (Render free tier; a keep-alive ping stops it sleeping, but the first request after a long idle can take ~30 s)
+
 | Page | What it is |
 |---|---|
-| `/` | Landing page. **Start a demo chat** creates a real failed delivery in the TMS sandbox and opens the customer's chat. |
+| [`/`](https://dellivery-ndr-rescue-4x92.onrender.com/) | Landing page. **Start a demo chat** creates a real failed delivery in the TMS sandbox and opens the customer's chat. |
 | `/c/<token>` | The customer's WhatsApp-style chat (the link is the only credential, like a tracking link). |
-| `/ops` | Ops console. **Test login:** `ops@dellivery.test` / `rescue-demo-2026` (sandbox data only). |
+| [`/ops`](https://dellivery-ndr-rescue-4x92.onrender.com/ops) | Ops console. **Test login:** `ops@dellivery.test` / `rescue-demo-2026` (sandbox data only). |
 
 ## Setup
 Requires Node 20+ and a Postgres database (Neon free tier works).
