@@ -1,6 +1,6 @@
 # Eval report
 
-Mode: **rules only** · 300 conversations · run 2026-12-24T18:23:33.196Z · 0s
+Mode: **rules only** · 300 conversations · run 2026-12-25T18:03:29.402Z · 0s
 
 | Metric | Value |
 |---|---|

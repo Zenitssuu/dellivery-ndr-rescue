@@ -10,12 +10,12 @@ export default function Landing() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  async function tryIt() {
+  async function tryIt(mode = 'chat') {
     setBusy(true);
     setErr('');
     try {
       const out = await api('/api/demo/start', { method: 'POST', body: { reason_code: reason, language } });
-      nav(out.chat_path);
+      nav(mode === 'call' ? out.chat_path.replace(/^\/c\//, '/call/') : out.chat_path);
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -59,9 +59,12 @@ export default function Landing() {
               <option value="ta">Tamil</option>
             </select>
           </label>
-          <button className="btn primary" disabled={busy} onClick={tryIt}>{busy ? 'Creating…' : 'Start a demo chat'}</button>
+          <div className="try-buttons">
+            <button className="btn primary" disabled={busy} onClick={() => tryIt('chat')}>{busy ? 'Creating…' : 'Start a demo chat'}</button>
+            <button className="btn" disabled={busy} onClick={() => tryIt('call')} title="The call a customer gets when they don't reply to the chat">📞 Get a demo call</button>
+          </div>
           {err && <p className="error">{err}</p>}
-          <p className="hint">Try: "kal shaam ko aana", "the pincode is 41102" then "sorry 411021", "give me a discount", or "STOP".</p>
+          <p className="hint">Try: "kal shaam ko aana", "the pincode is 41102" then "sorry 411021", "give me a discount", or "STOP". The call runs in your browser (Chrome works best: allow the microphone).</p>
         </section>
       </main>
       <footer className="landing-foot">

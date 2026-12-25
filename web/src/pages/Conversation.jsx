@@ -23,7 +23,7 @@ const TIMELINE_LABEL = {
   OPS_ACTION: 'Ops action', PINCODE_REJECTED: 'Pincode rejected', PINCODE_UNSERVICEABLE: 'Pincode not serviceable',
   NO_PROMISE_GIVEN: 'Declined discount/refund ask', REDIRECTED: 'Steered back to delivery', CLOSED: 'Closed politely',
   SKIPPED_OPTED_OUT: 'Not contacted (opted out)', OUTCOME_WRITTEN_LATE: 'Outcome saved after TMS recovered', CALL_PLACED: 'Voice call placed',
-  CALL_RESULT: 'Voice call result',
+  CALL_ANSWERED: 'Call answered', CALL_ENDED: 'Call ended', CALL_FAILED: 'Call could not be placed', CALL_SKIPPED: 'No call placed',
 };
 
 function detail(t) {
@@ -36,6 +36,11 @@ function detail(t) {
   if (t.type === 'OPS_ACTION') return `${d.action} by ${d.by}`;
   if (t.type === 'TMS_WRITE_REJECTED') return `${d.action}: ${d.message}`;
   if (t.type === 'NDR_RECEIVED') return d.reason_code;
+  if (t.type === 'CALL_PLACED') return `${d.trigger === 'no_reply' ? 'auto, no reply' : 'by ops'} · ${d.to || ''}`;
+  if (t.type === 'CALL_ANSWERED') return d.via === 'browser_voice' ? 'browser phone' : 'phone';
+  if (t.type === 'CALL_ENDED') return `${d.status}${d.duration_s ? ` · ${d.duration_s}s` : ''} · ${d.turns || 0} turns`;
+  if (t.type === 'CALL_SKIPPED') return d.why?.replaceAll('_', ' ');
+  if (t.type === 'CALL_FAILED') return d.error;
   return d.by || d.preview || '';
 }
 
@@ -105,13 +110,15 @@ export default function Conversation() {
                 {human
                   ? <button className="btn small" disabled={!!busy} onClick={() => run('release', () => api(`/api/ops/conversations/${id}/release`, { method: 'POST', ops: true }))}>Return to bot</button>
                   : <button className="btn small primary" disabled={!!busy || optedOut} onClick={() => run('takeover', () => api(`/api/ops/conversations/${id}/takeover`, { method: 'POST', ops: true }))}>Take over</button>}
+                {d.voice_enabled && <button className="btn small" disabled={!!busy || human || optedOut || ['resolved', 'rto', 'closed'].includes(c.state)} title={human ? 'Return to bot first: the bot runs the call' : 'Ring the customer; the bot runs the call'}
+                  onClick={() => run('call', async () => { try { await api(`/api/ops/conversations/${id}/call`, { method: 'POST', ops: true }); setActMsg('Calling the customer…'); } catch (e) { setActMsg(`Call not placed: ${e.message}`); } })}>📞 Call</button>}
                 <a className="btn small ghost" href={d.chat_path} target="_blank" rel="noreferrer">Customer view ↗</a>
               </div>
             </div>
             <div className="thread">
               {d.messages.map((msg) => (
                 <div key={msg.id} className={`bubble ${msg.role}`}>
-                  <div className="bubble-meta">{msg.role === 'customer' ? 'Customer' : msg.role === 'ops' ? `Ops · ${msg.meta?.by || ''}` : 'Bot'}{msg.meta?.extraction && <span className="muted"> · read as {msg.meta.extraction.intent}</span>}</div>
+                  <div className="bubble-meta">{msg.role === 'customer' ? 'Customer' : msg.role === 'ops' ? `Ops · ${msg.meta?.by || ''}` : 'Bot'}{msg.meta?.via && <span className="via"> · 📞 {msg.meta.via === 'browser_voice' ? 'browser call' : 'call'}</span>}{msg.meta?.extraction && <span className="muted"> · read as {msg.meta.extraction.intent}</span>}</div>
                   <div>{msg.text}</div>
                   <div className="bubble-time">{time(msg.created_at)}</div>
                 </div>
@@ -187,6 +194,16 @@ export default function Conversation() {
                 ))}
               </ol>
             </div>
+
+            {d.calls?.length > 0 && (
+              <div className="card">
+                <h3>Voice calls</h3>
+                <table className="mini">
+                  <thead><tr><th>Why</th><th>Status</th><th>Turns</th><th>Length</th></tr></thead>
+                  <tbody>{d.calls.map((v) => <tr key={v.id} title={v.error || v.to_masked || ''}><td>{v.trigger === 'no_reply' ? 'No reply' : 'Ops'}</td><td>{v.status}</td><td>{v.turns}</td><td>{v.duration_s ? `${v.duration_s}s` : '—'}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
 
             {d.writes.length > 0 && (
               <div className="card">

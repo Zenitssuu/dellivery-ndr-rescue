@@ -8,6 +8,7 @@ import Console from './pages/Console.jsx';
 import Conversation from './pages/Conversation.jsx';
 import Brands from './pages/Brands.jsx';
 import CustomerChat from './pages/CustomerChat.jsx';
+import CustomerCall from './pages/CustomerCall.jsx';
 import { auth } from './api.js';
 
 function RequireOps({ children }) {
@@ -24,6 +25,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="/ops/c/:id" element={<RequireOps><Conversation /></RequireOps>} />
         <Route path="/ops/brands" element={<RequireOps><Brands /></RequireOps>} />
         <Route path="/c/:token" element={<CustomerChat />} />
+        <Route path="/call/:token" element={<CustomerCall />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

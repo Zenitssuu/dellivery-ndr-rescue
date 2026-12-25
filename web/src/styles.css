@@ -189,3 +189,32 @@ ol.timeline li.t-OPTED_OUT::before, ol.timeline li.t-TMS_WRITE_REJECTED::before 
   .hero h1 { font-size: 26px; }
   .landing-main { padding: 16px; }
 }
+
+/* ---------- voice ---------- */
+.via { color: #0b7d6b; }
+.wa-head .wa-call { margin-left: auto; color: #fff; text-decoration: none; font-size: 20px; padding: 4px 8px; border-radius: 50%; }
+.wa-head .wa-call:hover { background: rgba(255,255,255,.12); }
+.try-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.phone { height: 100dvh; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; background: linear-gradient(#0b3d36, #062a25); color: #e9f5f2; }
+.phone-empty { margin: auto; padding: 24px; text-align: center; }
+.phone-top { padding: 40px 20px 16px; text-align: center; }
+.phone-avatar { width: 84px; height: 84px; margin: 0 auto 12px; border-radius: 50%; background: #25d366; color: #075e54; display: grid; place-items: center; font-size: 38px; font-weight: 700; }
+.phone-name { font-size: 22px; font-weight: 600; }
+.phone-status { opacity: .8; margin-top: 4px; font-size: 14px; }
+.phone-mic { display: flex; gap: 5px; justify-content: center; margin-top: 12px; height: 18px; align-items: flex-end; }
+.phone-mic span { width: 5px; background: #25d366; border-radius: 3px; animation: mic 0.9s infinite ease-in-out; }
+.phone-mic span:nth-child(2) { animation-delay: .15s; } .phone-mic span:nth-child(3) { animation-delay: .3s; }
+@keyframes mic { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+.phone-transcript { flex: 1; overflow: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.phone-transcript .muted { color: #a7c9c2; text-align: center; }
+.pt { padding: 8px 10px; border-radius: 10px; max-width: 90%; line-height: 1.4; }
+.pt.agent { background: rgba(255,255,255,.08); align-self: flex-start; }
+.pt.customer { background: #1f7a5c; align-self: flex-end; }
+.pt.system { align-self: center; opacity: .7; font-size: 12px; }
+.phone-type { display: flex; gap: 8px; padding: 8px 16px; }
+.phone-type input { flex: 1; padding: 10px; border-radius: 8px; border: 0; }
+.phone-actions { display: flex; justify-content: center; padding: 20px 0 36px; }
+.call-btn { width: 68px; height: 68px; border-radius: 50%; border: 0; font-size: 28px; cursor: pointer; color: #fff; }
+.call-btn.answer { background: #25d366; animation: ring 1.2s infinite; }
+.call-btn.hang { background: #e5484d; transform: rotate(135deg); }
+@keyframes ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(37,211,102,.6); } 50% { box-shadow: 0 0 0 14px rgba(37,211,102,0); } }

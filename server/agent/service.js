@@ -58,7 +58,7 @@ function snapshot(conv, ndr, brand, now = new Date()) {
   };
 }
 
-async function addMessage(conversationId, role, text, meta = {}) {
+export async function addMessage(conversationId, role, text, meta = {}) {
   await query('INSERT INTO message (conversation_id, role, text, meta) VALUES ($1,$2,$3,$4)', [conversationId, role, text, meta]);
 }
 
@@ -132,7 +132,7 @@ function needsLlm(rules, state, text) {
   return true;
 }
 
-export async function handleCustomerMessage({ conversationId, text, clientFor }) {
+export async function handleCustomerMessage({ conversationId, text, clientFor, via = 'chat' }) {
   return withLock(conversationId, async () => {
     const loaded = await loadConversation(conversationId);
     if (!loaded) return { error: 'not_found' };
@@ -142,7 +142,7 @@ export async function handleCustomerMessage({ conversationId, text, clientFor })
     const now = new Date();
     const snap = snapshot(conv, ndr, brand, now);
 
-    await addMessage(conv.id, 'customer', text);
+    await addMessage(conv.id, 'customer', text, via === 'chat' ? {} : { via });
     await query('UPDATE conversation SET last_customer_at=now(), updated_at=now() WHERE id=$1', [conv.id]);
     await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: 'CUSTOMER_REPLIED', detail: { preview: maskForLog(text).slice(0, 80) } });
 
@@ -187,7 +187,7 @@ export async function handleCustomerMessage({ conversationId, text, clientFor })
 
     for (const e of d.events) await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: e.type, detail: e.detail || {} });
     for (const r of d.replies) r.text = applyTone(r.text, brand.tone, d.language);
-    for (const r of d.replies) await addMessage(conv.id, 'agent', r.text, { key: r.key, extraction: { intent: ex.intent, source: ex.source } });
+    for (const r of d.replies) await addMessage(conv.id, 'agent', r.text, { key: r.key, extraction: { intent: ex.intent, source: ex.source }, ...(via === 'chat' ? {} : { via }) });
 
     await query(
       `UPDATE conversation SET state=$2, pending=$3, draft=$4, language=$5, unclear_count=$6, outcome=COALESCE($7, outcome),
@@ -197,6 +197,6 @@ export async function handleCustomerMessage({ conversationId, text, clientFor })
       [conv.id, d.state, d.pending, d.draft, normalizeLang(d.language), d.unclearCount, d.outcome || null,
         d.outcome?.action || d.pending?.action || null, d.replies.length > 0],
     );
-    return { messages: d.replies.map((r) => ({ text: r.text })), state: d.state };
+    return { messages: d.replies.map((r) => ({ text: r.text })), state: d.state, language: normalizeLang(d.language) };
   });
 }

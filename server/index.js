@@ -13,6 +13,8 @@ import { runReminders, reconcileWritingConversations } from './agent/jobs.js';
 import { opsRouter, demoRouter } from './routes/ops.js';
 import { chatRouter } from './routes/chat.js';
 import { startConversation } from './agent/service.js';
+import { voiceRouter } from './routes/voice.js';
+import { callNonResponder, voiceConfigured } from './voice/calls.js';
 
 const app = express();
 app.use(express.json({ limit: '200kb' }));
@@ -21,6 +23,7 @@ app.use('/api/eval', evalRouter);
 app.use('/api/ops', opsRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/demo', demoRouter);
+app.use('/api/voice', voiceRouter);
 
 app.get('/healthz', async (_req, res) => {
   try {
@@ -84,10 +87,10 @@ async function startJobs() {
       await reconcileWritingConversations();
     } catch (e) { console.warn('write retry failed:', e.message); }
   });
-  cron.schedule('* * * * *', () => runReminders().catch((e) => console.warn('reminders failed:', e.message)));
+  cron.schedule('* * * * *', () => runReminders({ onNoReply: callNonResponder }).catch((e) => console.warn('reminders failed:', e.message)));
 }
 
 const port = Number(process.env.PORT || 3000);
 await migrate({ log: (m) => console.log(m) });
-app.listen(port, () => console.log(`ndr-rescue listening on :${port}`));
+app.listen(port, () => console.log(`ndr-rescue listening on :${port} (voice ${voiceConfigured() ? 'on' : 'off'})`));
 startJobs().catch((e) => console.error('jobs failed to start', e));

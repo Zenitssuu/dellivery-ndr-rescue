@@ -1,6 +1,6 @@
 // What the customer sees: a WhatsApp-style chat for one shipment.
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { time } from '../format.js';
 
@@ -57,12 +57,14 @@ export default function CustomerChat() {
           <div className="wa-name">{info?.brand || '…'} Delivery</div>
           <div className="wa-sub">{info?.with_human ? 'Support team' : 'Automated assistant'} · via Dellivery</div>
         </div>
+        <Link className="wa-call" to={`/call/${token}`} title="Demo: the call a customer gets if they don't reply">📞</Link>
       </header>
       <main className="wa-body">
         <div className="wa-note">Messages about your order{info?.item ? ` (${info.item})` : ''}. Reply STOP to opt out, HELP for a person.</div>
         {msgs.map((m) => (
           <div key={m.id} className={`wa-msg ${m.from === 'customer' ? 'out' : 'in'}`}>
             {m.from === 'support' && <div className="wa-from">Support team</div>}
+            {m.via && m.via !== 'chat' && <div className="wa-from">📞 On the call</div>}
             <div className="wa-text">{m.text}</div>
             <div className="wa-time">{time(m.at)}{m.from === 'customer' && <span className="wa-ticks">{m.local ? ' ✓' : ' ✓✓'}</span>}</div>
           </div>

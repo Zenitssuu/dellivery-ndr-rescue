@@ -15,7 +15,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 | M6 Safety (PII masking, no false promises, STOP) | ✅ masked LLM input + logs, template-only replies, STOP → TMS opt-out |
 | G1 Eval harness + ₹/rescue | ✅ 300/300 on the samples, ₹0.05 per rescued shipment ([report](docs/eval-report.md)) |
 | G2 Per-brand config | ✅ tone, allowed actions, languages per brand (`/ops/brands`) |
-| Bonus: voice call, pincode check, Hindi/Tamil script | 🟡 pincode check ✅, Hindi/Tamil script replies ✅, voice call Day 4 |
+| Bonus: voice call, pincode check, Hindi/Tamil script | ✅ outbound Twilio call to non-responders + browser phone demo, pincode serviceability check, Hindi (Devanagari) and Tamil script replies |
 
 ## Try it
 **Live:** https://dellivery-ndr-rescue-4x92.onrender.com (Render free tier; a keep-alive ping stops it sleeping, but the first request after a long idle can take ~30 s)
@@ -24,6 +24,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 |---|---|
 | [`/`](https://dellivery-ndr-rescue-4x92.onrender.com/) | Landing page. **Start a demo chat** creates a real failed delivery in the TMS sandbox and opens the customer's chat. |
 | `/c/<token>` | The customer's WhatsApp-style chat (the link is the only credential, like a tracking link). |
+| `/call/<token>` | Browser phone demo: the call a customer gets when they ignore the chat. **Get a demo call** on the landing page opens it (Chrome, allow the microphone). |
 | [`/ops`](https://dellivery-ndr-rescue-4x92.onrender.com/ops) | Ops console. **Test login:** `ops@dellivery.test` / `rescue-demo-2026` (sandbox data only). |
 
 ## Setup
@@ -52,13 +53,20 @@ Set `EVAL_HOOKS_ENABLED=true`.
 2. **Claude Haiku 5.5** reads the customer's message *after PII masking*. Names, phones and any run of 3+ digits become tokens such as `<NUM_1>`. It returns structured fields only: intent, language, day offset, slot, and address parts.
 3. **A state machine in code** checks the date rules (IST, today to +3 days, no Sunday) and the pincode (TMS serviceability endpoint), then asks the customer to confirm. Nothing is written to the TMS before an explicit yes.
 4. **Replies are vetted templates** in English, Hindi (Devanagari), Hinglish and Tamil. The model never writes customer-facing text, so it cannot promise a refund, discount or free delivery.
-5. **Silence** gets one reminder after 60 min, then a hand-off to the ops desk 120 min after that.
+5. **Silence** gets one reminder after 60 min, then a hand-off to the ops desk 120 min after that, plus one voice call (below).
+
+## Voice call (bonus)
+A customer who ignores the chat and the reminder gets **one phone call** from the same agent:
+- Twilio rings them and reads a short spoken opening in their language (Indian English, Hindi, Tamil voices). What they say goes through Twilio speech recognition, then through the **same** rules → Claude → state machine → idempotent TMS write as a chat message. Keypad 1/2 work as yes/no on a noisy line.
+- The call can book a slot, take an address (pincode checked), switch to prepaid, confirm a return, or opt out ("stop"). Every turn shows up in the ops console transcript, marked 📞.
+- Guard rails: only 9:00–20:00 IST, at most once per conversation, a daily cap, opt-out checked before dialling, at most 8 turns, then back to the ops desk if it ends unresolved. Ops can also press **📞 Call** on a conversation.
+- On the Twilio trial, every call goes to one verified number (sandbox customers' numbers are fake). The **browser phone** (`/call/<token>`) runs the same script with the browser's own speech recognition and voice, so anyone can try it without a phone line.
 
 ## How the TMS integration stays safe
 - **Rate limit:** a sliding window at 28 requests/min per API key (the TMS allows 30). A `429` pauses every caller on that key for `Retry-After`.
 - **Retries:** 5xx errors, timeouts and network errors are retried with exponential backoff plus jitter. A 4xx is a real answer (bad date, unserviceable pincode) and is not retried.
 - **Idempotency:** every write sends `Idempotency-Key = hash(tenant, AWB, action, payload)`. If the TMS applied a write but its response was lost, the retry gets `idempotent-replay: true` back instead of a second booking. A `tms_write` ledger means a write that already succeeded is never sent again, even after a restart. If retries run out, we read the shipment back before calling it failed.
-- **Polling:** the feed has no sort or "since" filter and appends new NDRs at the end, so each minute we read the last two pages (new NDRs seen within a minute) plus four pages of a rotating backfill sweep: 6 of the 28 requests/min, leaving budget for writes. A newly seen NDR with a recent failed attempt gets its chat opened automatically. The webhook is only a fast path, because it drops events.
+- **Polling:** the feed has no sort or "since" filter and appends new NDRs at the end, so each minute we read the last two pages (new NDRs seen within a minute) plus four pages of a rotating backfill sweep: 6 of the 28 requests/min, leaving budget for writes. A newly seen NDR with a recent failed attempt gets its chat opened automatically. We don't rely on the TMS webhook, because it drops events. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the diagram, data model and trade-offs.
 
 ## Ops console
 - **Live list** (refreshes every 5 s) with filters: state, failure reason, language, brand, channel, "needs attention", and AWB/name search.
@@ -76,3 +84,4 @@ Set `EVAL_HOOKS_ENABLED=true`.
 | 23 Dec | Claude Code | Scaffolded the schema, TMS client, write ledger, poller and tests | Reviewed the retry and idempotency logic; ran the chaos test and a live smoke test |
 | 24 Dec | Claude Code | Built the agent: templates in 4 languages, rules, Claude extraction, state machine, eval harness, `/api/eval` hooks | Replayed all 300 samples plus 12 new phrasings; ran live end-to-end scenarios against the TMS; fixed the opt-out scope after the sandbox's shared phone number blocked later tests |
 | 25 Dec | Claude Code | Built the ops console (React), customer chat page, ops auth, metrics, human takeover, brand config, auto-contact | Clicked through every page in Chrome; checked brand settings change the agent's replies; found new NDRs land at the end of the feed and changed polling to read the tail first |
+| 26 Dec | Claude Code | Voice: Twilio call flow (TwiML webhooks), spoken templates, browser phone page; ARCHITECTURE.md | Walked the webhook flow turn by turn (Hindi booking, Tamil prepaid, silence, no-reply return to ops); placed a real call to the verified number; re-ran unit tests, the 300-sample replay and the 9 live scenarios |

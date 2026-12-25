@@ -11,6 +11,7 @@ import { addTimeline, getTimeline } from '../lib/timeline.js';
 import { startConversation, loadConversation, withLock, brandConfig } from '../agent/service.js';
 import { pendingToWrite, afterWrite } from '../agent/engine.js';
 import { validateSlot, SLOTS } from '../lib/dates.js';
+import { placeCall, voiceConfigured } from '../voice/calls.js';
 
 export const opsRouter = Router();
 export const demoRouter = Router();
@@ -63,16 +64,17 @@ opsRouter.get('/conversations/:id', async (req, res, next) => {
     const loaded = await loadConversation(req.params.id);
     if (!loaded) return res.status(404).json({ error: 'not_found' });
     const { conv, ndr } = loaded;
-    const [{ rows: messages }, timeline, { rows: writes }, { rows: [cost] }] = await Promise.all([
+    const [{ rows: messages }, timeline, { rows: writes }, { rows: [cost] }, { rows: calls }] = await Promise.all([
       query('SELECT id, role, text, meta, created_at FROM message WHERE conversation_id=$1 ORDER BY id', [conv.id]),
       getTimeline({ tenantId: conv.tenant_id, awb: conv.awb }),
       query('SELECT action, payload, status, attempts, last_error, idempotency_key, created_at, updated_at FROM tms_write WHERE tenant_id=$1 AND awb=$2 ORDER BY id', [conv.tenant_id, conv.awb]),
       query('SELECT COALESCE(sum(cost_usd),0)::float AS usd, count(*)::int AS calls FROM llm_usage WHERE conversation_id=$1', [conv.id]),
+      query('SELECT id, trigger, to_masked, status, duration_s, turns, error, created_at FROM voice_call WHERE conversation_id=$1 ORDER BY id', [conv.id]),
     ]);
     // Console never needs the full number: ops reach the customer through this chat (or the voice bridge).
     const phone = String(ndr.customer?.phone || '');
     const safeNdr = { ...ndr, customer: { ...ndr.customer, phone: phone ? `${phone.slice(0, 2)}xxxxxx${phone.slice(-2)}` : '' } };
-    res.json({ conversation: { ...conv, access_token: undefined, phone_hash: undefined }, chat_path: `/c/${conv.access_token}`, ndr: safeNdr, messages, timeline, writes, llm: cost, brand: await brandConfig(conv.brand) });
+    res.json({ conversation: { ...conv, access_token: undefined, phone_hash: undefined }, chat_path: `/c/${conv.access_token}`, ndr: safeNdr, messages, timeline, writes, llm: cost, calls, voice_enabled: voiceConfigured(), brand: await brandConfig(conv.brand) });
   } catch (e) { next(e); }
 });
 
@@ -83,6 +85,18 @@ opsRouter.get('/conversations/:id/tms', async (req, res, next) => {
     if (!loaded) return res.status(404).json({ error: 'not_found' });
     const client = await clientFor(loaded.conv.tenant_id);
     res.json(await client.getShipment(loaded.conv.awb));
+  } catch (e) { next(e); }
+});
+
+// Ring the customer now (bonus voice). The bot runs the call; a human who has taken over must release first.
+opsRouter.post('/conversations/:id/call', async (req, res, next) => {
+  try {
+    const loaded = await loadConversation(req.params.id);
+    if (!loaded) return res.status(404).json({ error: 'not_found' });
+    if (loaded.conv.handled_by === 'human') return res.status(409).json({ error: 'release_to_bot_first' });
+    const r = await placeCall(req.params.id, { trigger: 'ops' });
+    if (!r.ok) return res.status(r.reason === 'twilio_error' ? 502 : 409).json({ error: r.reason, detail: r.error });
+    res.json(r);
   } catch (e) { next(e); }
 });
 
