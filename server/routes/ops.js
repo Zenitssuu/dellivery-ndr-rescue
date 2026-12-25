@@ -242,12 +242,14 @@ async function simulate(req, res, next) {
     const client = await mainTenant();
     if (!client) return res.status(503).json({ error: 'TMS_API_KEY not configured' });
     const reason = REASONS.includes(req.body?.reason_code) ? req.body.reason_code : 'CUSTOMER_NOT_REACHABLE';
-    const language = ['en', 'hi', 'ta'].includes(req.body?.language) ? req.body.language : 'en';
+    const language = ['en', 'hi', 'hinglish', 'ta'].includes(req.body?.language) ? req.body.language : 'en';
     const name = String(req.body?.customer_name || 'Demo Customer').slice(0, 40);
-    const ndr = await client.createSandboxNdr({ reason_code: reason, language, customer_name: name });
+    // The TMS only stores en/hi/ta. Hinglish is normally picked up from how the customer writes;
+    // for the demo we store Hindi in the TMS and open the chat in Hinglish.
+    const ndr = await client.createSandboxNdr({ reason_code: reason, language: language === 'hinglish' ? 'hi' : language, customer_name: name });
     await upsertNdr(client.tenantId, ndr);
     const { rows: [row] } = await query('SELECT * FROM ndr WHERE ndr_id=$1', [ndr.ndr_id]);
-    const out = await startConversation({ client, ndr: row, channel: 'demo' });
+    const out = await startConversation({ client, ndr: row, channel: 'demo', language: language === 'hinglish' ? 'hinglish' : undefined });
     res.json({ conversation_id: out.conversation.id, chat_path: `/c/${out.conversation.access_token}`, awb: ndr.awb });
   } catch (e) { next(e); }
 }

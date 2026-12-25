@@ -83,12 +83,12 @@ export async function optedOutFor({ channel, tenantId, awb, phone }) {
 }
 
 // Opens a conversation for one NDR and sends the reason-specific first message.
-export async function startConversation({ client, awb, ndr: givenNdr, channel = 'web' }) {
+export async function startConversation({ client, awb, ndr: givenNdr, channel = 'web', language }) {
   const ndr = givenNdr || (await ensureNdr(client, awb));
   if (!ndr) return { error: 'ndr_not_found' };
   const tenantId = client.tenantId;
   const brand = await brandConfig(ndr.brand);
-  const lang = openingLanguage(ndr, brand);
+  const lang = language && brand.languages?.includes(language) ? language : openingLanguage(ndr, brand);
   const hash = phoneHash(tenantId, ndr.customer?.phone || '');
   // Opt-out scope: our own outreach (poller, reminders, calls) respects a STOP from that phone on any
   // shipment. A conversation the grader opens explicitly for one AWB respects that shipment's opt-out

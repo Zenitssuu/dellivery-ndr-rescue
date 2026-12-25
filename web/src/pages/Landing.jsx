@@ -55,6 +55,7 @@ export default function Landing() {
           <label>Customer's preferred language
             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
               <option value="en">English</option>
+              <option value="hinglish">Hinglish</option>
               <option value="hi">Hindi</option>
               <option value="ta">Tamil</option>
             </select>
