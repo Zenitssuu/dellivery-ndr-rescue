@@ -2,6 +2,8 @@
 // Replies are vetted templates, never free LLM text, so the bot can't invent a refund, discount or
 // "free delivery" promise. The LLM only reads the customer; code decides and these templates speak.
 
+import { fmtTime } from '../lib/times.js';
+
 export const LANGS = ['en', 'hi', 'hinglish', 'ta'];
 
 const WEEKDAYS = {
@@ -34,6 +36,20 @@ export function fmtSlot(slot, lang) {
 function fmtDates(dates, lang) {
   return dates.map((d) => fmtDate(d, lang)).join(lang === 'en' || lang === 'hinglish' ? ' / ' : ' / ');
 }
+// Said only when the customer named a time. We pass it on; the slot stays the commitment.
+const ASK_TIME = {
+  en: (t) => ` We'll ask the courier to come around ${t}.`,
+  hinglish: (t) => ` Courier ko ${t} ke aas-paas aane ko bolenge.`,
+  hi: (t) => ` कूरियर को ${t} के आसपास आने के लिए कहेंगे।`,
+  ta: (t) => ` ${t} அளவில் வர கூரியரிடம் கேட்போம்.`,
+};
+const ASKED_TIME = {
+  en: (t) => ` We've asked the courier to come around ${t}; the exact time can vary within the slot.`,
+  hinglish: (t) => ` Courier ko ${t} ke aas-paas aane ko bola hai, time slot ke andar thoda upar-neeche ho sakta hai.`,
+  hi: (t) => ` कूरियर को ${t} के आसपास आने के लिए कहा है, समय स्लॉट के अंदर थोड़ा बदल सकता है।`,
+  ta: (t) => ` ${t} அளவில் வர கூரியரிடம் கேட்டுள்ளோம்; அந்த நேர இடைவெளிக்குள் சற்று மாறலாம்.`,
+};
+const timeLine = (lines, c, lang) => (c.time ? lines[lang](fmtTime(c.time, lang)) : '');
 function fmtAddress(a) {
   return [a.line1, a.landmark && `(${a.landmark})`, a.city, a.pincode].filter(Boolean).join(', ');
 }
@@ -104,16 +120,16 @@ const T = {
     ta: (c) => `மன்னிக்கவும், ${c.reason === 'sunday' ? 'ஞாயிற்றுக்கிழமை' : 'அவ்வளவு தாமதமாக'} டெலிவரி செய்ய முடியாது. ${fmtDates(c.dates, 'ta')} அன்று வரலாம். எந்த நாள் சரி?`,
   },
   confirm_reattempt: {
-    en: (c) => `To confirm: we'll deliver on ${fmtDate(c.date, 'en')}, ${fmtSlot(c.slot, 'en')}. Is that correct?`,
-    hinglish: (c) => `Confirm kar dein: delivery ${fmtDate(c.date, 'hinglish')}, ${fmtSlot(c.slot, 'hinglish')} ko hogi. Sahi hai?`,
-    hi: (c) => `पुष्टि कर दें: डिलीवरी ${fmtDate(c.date, 'hi')}, ${fmtSlot(c.slot, 'hi')} को होगी। क्या यह सही है?`,
-    ta: (c) => `உறுதிப்படுத்துகிறோம்: ${fmtDate(c.date, 'ta')}, ${fmtSlot(c.slot, 'ta')} டெலிவரி செய்வோம். சரியா?`,
+    en: (c) => `To confirm: we'll deliver on ${fmtDate(c.date, 'en')}, ${fmtSlot(c.slot, 'en')}.${timeLine(ASK_TIME, c, 'en')} Is that correct?`,
+    hinglish: (c) => `Confirm kar dein: delivery ${fmtDate(c.date, 'hinglish')}, ${fmtSlot(c.slot, 'hinglish')} ko hogi.${timeLine(ASK_TIME, c, 'hinglish')} Sahi hai?`,
+    hi: (c) => `पुष्टि कर दें: डिलीवरी ${fmtDate(c.date, 'hi')}, ${fmtSlot(c.slot, 'hi')} को होगी।${timeLine(ASK_TIME, c, 'hi')} क्या यह सही है?`,
+    ta: (c) => `உறுதிப்படுத்துகிறோம்: ${fmtDate(c.date, 'ta')}, ${fmtSlot(c.slot, 'ta')} டெலிவரி செய்வோம்.${timeLine(ASK_TIME, c, 'ta')} சரியா?`,
   },
   done_reattempt: {
-    en: (c) => `Done. Your delivery is booked for ${fmtDate(c.date, 'en')}, ${fmtSlot(c.slot, 'en')}. Please keep ₹${c.cod} ready. Thank you!`,
-    hinglish: (c) => `Ho gaya. Delivery ${fmtDate(c.date, 'hinglish')}, ${fmtSlot(c.slot, 'hinglish')} ke liye book hai. ₹${c.cod} ready rakhiye. Thank you!`,
-    hi: (c) => `हो गया। आपकी डिलीवरी ${fmtDate(c.date, 'hi')}, ${fmtSlot(c.slot, 'hi')} के लिए बुक है। कृपया ₹${c.cod} तैयार रखिए। धन्यवाद!`,
-    ta: (c) => `முடிந்தது. உங்கள் டெலிவரி ${fmtDate(c.date, 'ta')}, ${fmtSlot(c.slot, 'ta')} பதிவு செய்யப்பட்டது. ₹${c.cod} தயாராக வைத்திருங்கள். நன்றி!`,
+    en: (c) => `Done. Your delivery is booked for ${fmtDate(c.date, 'en')}, ${fmtSlot(c.slot, 'en')}.${timeLine(ASKED_TIME, c, 'en')} Please keep ₹${c.cod} ready. Thank you!`,
+    hinglish: (c) => `Ho gaya. Delivery ${fmtDate(c.date, 'hinglish')}, ${fmtSlot(c.slot, 'hinglish')} ke liye book hai.${timeLine(ASKED_TIME, c, 'hinglish')} ₹${c.cod} ready rakhiye. Thank you!`,
+    hi: (c) => `हो गया। आपकी डिलीवरी ${fmtDate(c.date, 'hi')}, ${fmtSlot(c.slot, 'hi')} के लिए बुक है।${timeLine(ASKED_TIME, c, 'hi')} कृपया ₹${c.cod} तैयार रखिए। धन्यवाद!`,
+    ta: (c) => `முடிந்தது. உங்கள் டெலிவரி ${fmtDate(c.date, 'ta')}, ${fmtSlot(c.slot, 'ta')} பதிவு செய்யப்பட்டது.${timeLine(ASKED_TIME, c, 'ta')} ₹${c.cod} தயாராக வைத்திருங்கள். நன்றி!`,
   },
 
   // ---------- address ----------

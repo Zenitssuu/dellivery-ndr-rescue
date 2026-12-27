@@ -28,7 +28,7 @@ export function dateTime(ts) {
 }
 export function outcomeLabel(o) {
   if (!o) return '';
-  if (o.action === 'reattempt') return `Re-attempt ${o.date} · ${o.slot}`;
+  if (o.action === 'reattempt') return `Re-attempt ${o.date} · ${o.slot}${o.time ? ` (~${o.time})` : ''}`;
   if (o.action === 'address') return `Address → ${o.pincode}`;
   return OUTCOMES[o.action] || o.action;
 }

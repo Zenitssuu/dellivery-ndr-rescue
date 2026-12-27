@@ -97,6 +97,7 @@ export function speakable(text, lang) {
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/\s*\n+\s*/g, '. ')
     .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?।])/g, '$1')
     .trim();
 }
 

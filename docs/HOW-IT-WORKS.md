@@ -305,7 +305,7 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 > **Trigger** · state `confirming` with a `pending` read-back
 > - **"yes" with no new info** → `writing` plus the write (`pendingToWrite`) and an `OUTCOME_CONFIRMED` event. The service then performs the write (section 8).
 > - **"no" with no new info** → drop the pending details, `what_to_change` reply, back to `collecting`.
-> - **New details while confirming** ("make it evening", "pincode is 411021") → treated as a correction: merged into the pending details and **re-confirmed**. A "yes" never confirms something the customer just changed.
+> - **New details while confirming** ("make it evening", "pincode is 411021") → treated as a correction: merged into the pending details and **re-confirmed**. A "yes" never confirms something the customer just changed. One exception: "yes, around 6 PM" within the slot just read back only adds a preference, so it books straight away.
 > - A bare yes/no or unclear reply while confirming is steered to the pending action (address or reschedule).
 
 ### 7.3 Reschedule / wants delivery
@@ -315,7 +315,8 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 > 2. Merge the day and slot into `draft.reattempt` (partial answers accumulate across messages).
 > 3. Resolve the day offset → date (`resolveDayOffset`): more than 3 days or a Sunday → `date_invalid` (says why) and the day is dropped.
 > 4. Ask for what's missing: nothing → `ask_when`; only a date → `ask_slot`; only a slot → `ask_day`.
-> 5. Both known → `pending = {reattempt, date, slot}`, `confirming`, and the `confirm_reattempt` read-back.
+> 5. **Preferred time** (`server/lib/times.js`): "6 PM", "shaam 6 baje" or "around 6" sets the slot and is kept as `time`. The TMS books slots only, so the time goes in the booking **note** and the reply says we asked the courier for it, never that it's guaranteed. Ranges, "after 6", times outside 9–21 and times already past are ignored.
+> 6. Both known → `pending = {reattempt, date, slot, time?}`, `confirming`, and the `confirm_reattempt` read-back.
 >
 > **Implication** · "kal" then "shaam" in two messages works; "Sunday" or "next week" are refused politely and the agent asks again.
 

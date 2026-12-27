@@ -5,7 +5,7 @@ import { withinCallingHours } from '../voice/calls.js';
 
 test('chat replies become sayable text', () => {
   const s = speakable('Booked: Friday, 26 Dec, evening (5–9 PM) for Mattress (₹1,299). Reply YES / NO 👍', 'en');
-  assert.equal(s, 'Booked: Friday, 26 Dec, evening 5 to 9 PM for Mattress 1,299 rupees . Reply YES or NO');
+  assert.equal(s, 'Booked: Friday, 26 Dec, evening 5 to 9 PM for Mattress 1,299 rupees. Reply YES or NO');
   assert.match(speakable('₹499 कैश', 'hi'), /499 रुपये/);
 });
 

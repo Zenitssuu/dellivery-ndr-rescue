@@ -5,6 +5,7 @@
 import { istDate, addDays } from '../lib/dates.js';
 import { detectLanguage } from './language.js';
 import { knownCity } from '../lib/cities.js';
+import { timeOf, slotForTime, mentionsTime } from '../lib/times.js';
 
 const has = (re, t) => re.test(t);
 
@@ -38,6 +39,8 @@ export function confirmation(text) {
   if (NO.test(t)) return 'no';
   if (YES.test(t) && words <= 6) return 'yes';
   if (/^(yes|haan|हाँ|ஆம்)/i.test(t)) return 'yes';
+  // "It's correct, ...", also when speech recognition mishears the "yeah" before it.
+  if (/^((here|yeah|ya|uh|um|ok)[\s,]+)?(it'?s|it is|that'?s|that is) (correct|fine)\b/i.test(t)) return 'yes';
   return 'none';
 }
 
@@ -148,12 +151,14 @@ export function parseAddress(text) {
 
 // ---------- full extractor ----------
 export function extractByRules(text, { now = new Date(), state = 'collecting', reason } = {}) {
+  const time = timeOf(text);
   const out = {
     language: detectLanguage(text),
     intent: 'unclear',
     confirmation: state === 'confirming' ? confirmation(text) : 'none',
     day_offset: dayOffsetOf(text, now),
-    slot: slotOf(text),
+    slot: time ? slotForTime(time) : slotOf(text),
+    time,
     address: { line1: null, landmark: null, pincode: null, city: null },
     source: 'rules',
   };
@@ -163,6 +168,8 @@ export function extractByRules(text, { now = new Date(), state = 'collecting', r
   if (asksDiscount(text)) return { ...out, intent: 'discount_or_refund' };
 
   const addr = parseAddress(text);
+  // "tomorrow 6 pm" has a digit but is a time, not a house number.
+  if (mentionsTime(text) && !addr.pincode && !ADDRESS_HINT.test(text)) addr.line1 = null;
   const addressy = ADDRESS_HINT.test(text) || addr.line1;
   if (addressy || ((addr.pincode || addr.city) && (reason === 'ADDRESS_ISSUE' || state === 'collecting_address'))) {
     out.address = addr;

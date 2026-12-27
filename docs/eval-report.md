@@ -1,6 +1,6 @@
 # Eval report
 
-Mode: **claude-haiku-5-5 + rules** · 300 conversations · run 2026-12-27T10:11:18.332Z · 46s
+Mode: **claude-haiku-5-5 + rules** · 300 conversations · run 2026-12-27T10:34:37.152Z · 39s
 
 | Metric | Value |
 |---|---|

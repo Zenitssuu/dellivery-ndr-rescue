@@ -6,6 +6,7 @@ import { say } from './templates.js';
 import { nextValidDates, resolveDayOffset, istDate, addDays } from '../lib/dates.js';
 import { isStop, isHelp, isAbusive, asksDiscount, confirmation as ruleConfirmation } from './rules.js';
 import { detectLanguage, normalizeLang } from './language.js';
+import { slotForTime, timeHasPassed, fmtTime } from '../lib/times.js';
 import { areaOf, cleanCity, resolveCity, splitCity } from '../lib/cities.js';
 
 export const TERMINAL = new Set(['resolved', 'rto', 'opted_out', 'closed']);
@@ -33,7 +34,8 @@ export function mergeExtractions(text, rules, llm) {
   if (m.intent === 'opt_out' && !isStop(text) && isAbusive(text)) m.intent = 'abuse';
   if (rules.confirmation !== 'none') m.confirmation = rules.confirmation;
   m.day_offset = llm.day_offset ?? rules.day_offset;
-  m.slot = llm.slot ?? rules.slot;
+  m.time = rules.time ?? null; // clock digits are read by code, like pincodes
+  m.slot = m.time ? rules.slot : llm.slot ?? rules.slot;
   const la = llm.address || {};
   const ra = rules.address || {};
   m.address = {
@@ -124,7 +126,13 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
   const hasNewInfo = cityChanged || ex.day_offset != null || ex.slot || ex.address?.line1 || ex.address?.pincode || ex.address?.landmark ||
     ['pay_online', 'return_or_cancel'].includes(ex.intent);
   if (conv.state === 'confirming' && r.pending) {
-    if (conf === 'yes' && !hasNewInfo) {
+    // "Yes, around 6 PM" inside the slot we just read back adds a preference, not a change: book it.
+    const p = r.pending;
+    const onlyAddsTime = p.action === 'reattempt' && ex.time && ex.slot === p.slot && !timeHasPassed(p.date, ex.time, conv.now) &&
+      (ex.day_offset == null || resolveDayOffset(ex.day_offset, conv.now).date === p.date) &&
+      !ex.address?.line1 && !ex.address?.pincode && !ex.address?.landmark && !['pay_online', 'return_or_cancel'].includes(ex.intent);
+    if (conf === 'yes' && onlyAddsTime) r.pending = { ...p, time: ex.time };
+    if (conf === 'yes' && (!hasNewInfo || onlyAddsTime)) {
       r.state = 'writing';
       r.write = pendingToWrite(r.pending);
       r.events.push({ type: 'OUTCOME_CONFIRMED', detail: r.pending });
@@ -156,6 +164,8 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
       if (ex.day_offset != null) d.day_offset = ex.day_offset;
       if (ex.slot) d.slot = ex.slot;
       if (r.pending?.action === 'reattempt') { d.date = d.date || r.pending.date; d.slot = d.slot || r.pending.slot; }
+      if (ex.time) d.time = ex.time;
+      if (d.time && slotForTime(d.time) !== d.slot) delete d.time; // moved to another slot
       r.draft.reattempt = d;
       r.state = 'collecting';
       r.pending = null;
@@ -168,9 +178,10 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
       if (!d.date && !d.slot) { reply('ask_when'); return r; }
       if (d.date && !d.slot) { reply('ask_slot', { date: d.date }); return r; }
       if (!d.date && d.slot) { reply('ask_day', { slot: d.slot }); return r; }
-      r.pending = { action: 'reattempt', date: d.date, slot: d.slot };
+      if (d.time && timeHasPassed(d.date, d.time, conv.now)) delete d.time;
+      r.pending = { action: 'reattempt', date: d.date, slot: d.slot, ...(d.time && { time: d.time }) };
       r.state = 'confirming';
-      reply('confirm_reattempt', { date: d.date, slot: d.slot });
+      reply('confirm_reattempt', { date: d.date, slot: d.slot, time: d.time });
       return r;
     }
 
@@ -264,7 +275,7 @@ function handoff(r, reply, why) {
 
 export function pendingToWrite(p) {
   switch (p.action) {
-    case 'reattempt': return { action: 'reattempt', payload: { date: p.date, slot: p.slot, note: `NDR rescue: customer chose ${p.slot}` } };
+    case 'reattempt': return { action: 'reattempt', payload: { date: p.date, slot: p.slot, note: `NDR rescue: customer chose ${p.slot}${p.time ? `, prefers around ${fmtTime(p.time, 'en')}` : ''}` } };
     case 'address': return { action: 'address', payload: { line1: p.line1, landmark: p.landmark || '', city: p.city || '', pincode: p.pincode } };
     case 'prepaid': return { action: 'payment_mode', payload: { mode: 'prepaid' } };
     case 'rto': return { action: 'rto', payload: { reason: p.reason || 'customer_refused' } };
@@ -285,7 +296,7 @@ export function afterWrite(conv, decision, result) {
     r.outcome = { ...p, idempotencyKey: result.idempotencyKey };
     r.pending = null;
     r.state = p.action === 'rto' ? 'rto' : 'resolved';
-    if (p.action === 'reattempt') reply('done_reattempt', { date: p.date, slot: p.slot });
+    if (p.action === 'reattempt') reply('done_reattempt', { date: p.date, slot: p.slot, time: p.time });
     if (p.action === 'address') reply('done_address');
     if (p.action === 'prepaid') reply('done_prepaid');
     if (p.action === 'rto') reply('done_rto');
