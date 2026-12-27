@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { time } from '../format.js';
+import { mergeMessages } from '../messages.js';
 
 export default function CustomerChat() {
   const { token } = useParams();
@@ -19,8 +20,8 @@ export default function CustomerChat() {
       const d = await api(`/api/chat/${token}?after=${lastId.current}`);
       setInfo(d);
       if (d.messages.length) {
-        lastId.current = d.messages[d.messages.length - 1].id;
-        setMsgs((m) => [...m.filter((x) => !x.local), ...d.messages]);
+        lastId.current = Math.max(lastId.current, d.messages[d.messages.length - 1].id);
+        setMsgs((m) => mergeMessages(m, d.messages));
       }
     } catch (e) {
       if (e.status === 404) setErr('This chat link is not valid.');
