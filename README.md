@@ -2,7 +2,7 @@
 
 An AI agent that reaches cash-on-delivery customers after a failed delivery (NDR), on a WhatsApp-style chat and in their own language (English, Hindi, Hinglish, Tamil). It fixes the problem (a new delivery slot, a corrected address, a switch to prepaid, or a confirmed return), then writes the outcome back to Dellivery's TMS **exactly once**, even when the TMS is flaky. The ops desk gets a console to watch every conversation, take over, and track rescue metrics.
 
-Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`docs/discovery.md`](docs/discovery.md) for the scoping note and [`PLAN.md`](PLAN.md) for the build plan.
+Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`docs/discovery.md`](docs/discovery.md) for the scoping note, [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) for every behaviour and where it lives in the code, [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design, and [`PLAN.md`](PLAN.md) for the build plan.
 
 ## Status
 | Requirement | Status |
