@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { speakable, digitsToText, voiceOpening, voiceFor } from '../voice/speech.js';
-import { withinCallingHours } from '../voice/calls.js';
+import { withinCallingHours, callParams } from '../voice/calls.js';
 
 test('chat replies become sayable text', () => {
   const s = speakable('Booked: Friday, 26 Dec, evening (5–9 PM) for Mattress (₹1,299). Reply YES / NO 👍', 'en');
@@ -27,4 +27,11 @@ test('automatic calls only in calling hours (IST)', () => {
   assert.equal(withinCallingHours(new Date('2026-12-26T05:00:00Z')), true);  // 10:30 IST
   assert.equal(withinCallingHours(new Date('2026-12-26T16:00:00Z')), false); // 21:30 IST
   assert.equal(withinCallingHours(new Date('2026-12-26T03:00:00Z')), false); // 08:30 IST
+});
+
+test('the call request carries only what a Twilio trial accepts', () => {
+  const p = callParams({ to: '+910000000000', from: '+10000000000', base: 'https://x.test/api/voice/tok', callId: 7 });
+  assert.deepEqual(Object.keys(p).sort(), ['from', 'statusCallback', 'to', 'url']);
+  assert.equal(p.url, 'https://x.test/api/voice/tok/answer?call=7');
+  assert.equal(p.statusCallback, 'https://x.test/api/voice/tok/status?call=7');
 });

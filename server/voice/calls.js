@@ -47,6 +47,13 @@ export function withinCallingHours(now = new Date()) {
   return istHour >= from && istHour < to;
 }
 
+// Only these four: a Twilio trial refuses the whole request if it carries anything else (method,
+// timeout, statusCallbackEvent...). Twilio's defaults are what we want: POST, and a status callback
+// when the call ends.
+export function callParams({ to, from, base, callId }) {
+  return { to, from, url: `${base}/answer?call=${callId}`, statusCallback: `${base}/status?call=${callId}` };
+}
+
 // Returns { ok, call_sid } or { ok:false, reason }.
 export async function placeCall(conversationId, { trigger }) {
   if (!voiceConfigured()) return { ok: false, reason: 'voice_not_configured' };
@@ -71,16 +78,7 @@ export async function placeCall(conversationId, { trigger }) {
     `INSERT INTO voice_call (conversation_id, trigger, to_masked) VALUES ($1,$2,$3) RETURNING id`, [conv.id, trigger, mask(to)]);
   const base = `${publicBaseUrl()}/api/voice/${conv.access_token}`;
   try {
-    const call = await client().calls.create({
-      to,
-      from: env('TWILIO_FROM_NUMBER'),
-      url: `${base}/answer?call=${row.id}`,
-      method: 'POST',
-      statusCallback: `${base}/status?call=${row.id}`,
-      statusCallbackMethod: 'POST',
-      statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
-      timeout: 30,
-    });
+    const call = await client().calls.create(callParams({ to, from: env('TWILIO_FROM_NUMBER'), base, callId: row.id }));
     await query(`UPDATE voice_call SET provider_sid=$2, status=$3, updated_at=now() WHERE id=$1`, [row.id, call.sid, call.status || 'queued']);
     await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: 'CALL_PLACED', detail: { trigger, to: mask(to) } });
     return { ok: true, call_sid: call.sid, id: Number(row.id) };
