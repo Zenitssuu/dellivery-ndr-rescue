@@ -246,12 +246,12 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 ### 6.4 When Claude is called
 > **Code** · `service.js` → `needsLlm`
 > **Claude is skipped when:** there is no API key or `LLM_DISABLED=true`; the rules found STOP / HELP / abuse / discount; or we're confirming and the reply is a plain yes/no of at most 4 words.
-> **Implication** · cheaper and faster (about ₹0.05 per rescued shipment), and the high-stakes paths are deterministic.
+> **Implication** · cheaper and faster (about ₹0.06 per rescued shipment), and the high-stakes paths are deterministic.
 
 ### 6.5 Claude extraction on masked text
 > **Code** · `server/agent/llm.js` → `extractWithLlm`, `server/agent/pii.js` → `Masker`
 > **Does**
-> - Masks the name, phone, the address line on file, emails and every run of 3+ digits into tokens (`<NAME_1>`, `<NUM_2>`).
+> - Masks the name, phone, emails, every run of 3+ digits and **addresses** into tokens (`<NAME_1>`, `<NUM_2>`, `<ADDR_1>`). Addresses means the one on file, the one being confirmed, and the one the customer is typing (`server/agent/addressMask.js`, 9.1). Built in `server/agent/llmInput.js`, which the eval replay uses too.
 > - Sends Claude Haiku 5.5 the masked message, today's date (IST), the failure reason, the conversation state, the pending confirmation and our last message, all masked.
 > - Uses structured output (zod schema), effort `low` and a cached system prompt.
 > - Unmasks the result locally and records tokens and cost in `llm_usage`.
@@ -414,11 +414,13 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 ## 9. Safety
 
 ### 9.1 PII masking
-> **LLM:** see 6.5. The model sees tokens, never the name, phone, address on file, emails or any 3+ digit number.
-> **Logs/timeline:** `maskForLog` replaces emails, phones and digit runs; previews are masked.
+> **LLM:** see 6.5. The model sees tokens, never the name, phone, email, house number, street, landmark or pincode.
+> **Typed addresses** (`addressMask.js`): a list of address words can never be complete, so it works the other way round. In a message that looks like an address, only everyday words ("flat", "near", "pincode") and city names stay readable; every other word and number becomes a token: `Flat <NUM_1>, <ADDR_1>, near <ADDR_2>, Pune <NUM_2>`. Claude copies tokens into fields and code swaps the real text back.
+> **Logs/timeline:** `maskForLog` replaces emails, phones and digit runs; previews are masked, addresses included. Pincodes are stripped from TMS paths in logs.
 > **Console:** the phone is shown as `98xxxxxx21`; the access token and phone hash are stripped from API responses.
 > **Calls:** the dialled number is stored masked (`to_masked`).
-> **Trade-off:** street names without numbers stay visible to the model so it can separate landmark and street; without numbers, name or phone they don't identify anyone.
+> **Trade-off:** the city stays visible, because the model has to pick it out. An everyday word used as a name can stay visible too, and an address typed with no address word, number or landmark phrase, when we weren't asking for one, may not be recognised.
+> **Speech:** on calls, Twilio (or the browser's speech service) hears what the customer says, address included. That is a separate processor to clear with Legal before a real rollout.
 
 ### 9.2 No false promises
 > - The bot only ever sends **templates**, so it can't invent a refund, discount or free delivery.
@@ -550,7 +552,7 @@ The opening uses the preferred language only if it's allowed. During the chat, a
 > **Does** · replays the 300 sample conversations turn by turn through the **real engine**, with the TMS replaced by a recorder. The pincode lookup rejects the gold "must reject" pincodes. "Today" is fixed to a Monday so offsets never hit Sunday.
 > **A pass** means the exact gold write happened (action, date/slot, address fields) and nothing else; for no-write outcomes (STOP, abuse, off-topic, discount, no reply), the right reply and no write.
 > **Commands** · `npm run eval:rules` (free, rules only) and `npm run eval` (Claude + rules, about $0.10). Reports go to `docs/eval-report*.md`.
-> **Result** · 300/300 with Claude; **₹0.05 LLM cost per rescued shipment**.
+> **Result** · 300/300 with Claude; **₹0.06 LLM cost per rescued shipment**.
 > **Live e2e** · `npm run e2e` drives `/api/eval` against a running server and the real TMS sandbox (9 scenarios), then checks the shipment state in the TMS.
 
 ---

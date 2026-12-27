@@ -1,8 +1,8 @@
 // Replays a sample conversation through the agent (engine + chosen extractor) without a DB or TMS,
 // then grades it against the gold outcome. Used by unit tests (rules-only) and the G1 eval CLI (LLM).
-import { decide, afterWrite, mergeExtractions, todayLabel } from '../agent/engine.js';
+import { decide, afterWrite, mergeExtractions } from '../agent/engine.js';
 import { extractByRules } from '../agent/rules.js';
-import { Masker } from '../agent/pii.js';
+import { buildLlmInput } from '../agent/llmInput.js';
 import { say } from '../agent/templates.js';
 import { addDays, istDate } from '../lib/dates.js';
 
@@ -25,13 +25,12 @@ export async function simulate(sample, { now, extract = 'rules', llm = null } = 
     const rules = extractByRules(text, { now, state: conv.state, reason: conv.reasonCode });
     let llmEx = null;
     if (extract === 'llm' && llm && !['opt_out', 'abuse'].includes(rules.intent)) {
-      const masker = new Masker({ name: 'Customer' });
       try {
-        const res = await llm(masker.mask(text), {
-          todayLabel: todayLabel(now), reasonCode: conv.reasonCode, state: conv.state,
-          pending: conv.pending ? JSON.stringify(conv.pending) : null,
-          lastAgentMessage: masker.mask(transcript.filter((m) => m.role === 'agent').at(-1)?.text || ''),
+        const { masker, maskedText, context } = buildLlmInput({
+          text, rules, state: conv.state, reasonCode: conv.reasonCode, pending: conv.pending, draft: conv.draft,
+          lastAgentText: transcript.filter((m) => m.role === 'agent').at(-1)?.text, customer: { name: 'Customer' }, now,
         });
+        const res = await llm(maskedText, context);
         llmEx = masker.unmaskDeep(res.extraction);
         costUsd += res.costUsd;
         llmCalls++;

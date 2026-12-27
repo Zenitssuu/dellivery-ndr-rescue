@@ -2,10 +2,12 @@
 // per conversation (in-process lock), so two quick messages can't race into a double write.
 import { createHash, randomBytes } from 'node:crypto';
 import { query } from '../db/index.js';
-import { decide, afterWrite, mergeExtractions, todayLabel } from './engine.js';
+import { decide, afterWrite, mergeExtractions } from './engine.js';
 import { extractByRules, confirmation as ruleConfirmation } from './rules.js';
 import { extractWithLlm, MODEL } from './llm.js';
-import { Masker, maskForLog } from './pii.js';
+import { maskForLog } from './pii.js';
+import { buildLlmInput } from './llmInput.js';
+import { isAddressMessage } from './addressMask.js';
 import { say, applyTone } from './templates.js';
 import { normalizeLang } from './language.js';
 import { nextValidDates } from '../lib/dates.js';
@@ -145,23 +147,21 @@ export async function handleCustomerMessage({ conversationId, text, clientFor, v
 
     await addMessage(conv.id, 'customer', text, via === 'chat' ? {} : { via });
     await query('UPDATE conversation SET last_customer_at=now(), updated_at=now() WHERE id=$1', [conv.id]);
-    await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: 'CUSTOMER_REPLIED', detail: { preview: maskForLog(text).slice(0, 80) } });
+    const rules = extractByRules(text, { now, state: conv.state, reason: conv.reason_code });
+    const address = isAddressMessage(text, { intent: rules.intent, reasonCode: conv.reason_code, state: conv.state, draft: conv.draft });
+    await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: 'CUSTOMER_REPLIED', detail: { preview: maskForLog(text, { address }).slice(0, 80) } });
 
     if (conv.state === 'opted_out') return { messages: [] };
 
-    const rules = extractByRules(text, { now, state: conv.state, reason: conv.reason_code });
     let llmEx = null;
     if (needsLlm(rules, conv.state, text)) {
-      const masker = new Masker({ name: ndr.customer?.name, phone: ndr.customer?.phone, addressLine: ndr.address?.line1 });
       const { rows: lastAgent } = await query(`SELECT text FROM message WHERE conversation_id=$1 AND role='agent' ORDER BY id DESC LIMIT 1`, [conv.id]);
       try {
-        const res = await extractWithLlm(masker.mask(text), {
-          todayLabel: todayLabel(now),
-          reasonCode: conv.reason_code,
-          state: conv.state,
-          pending: conv.pending ? masker.mask(JSON.stringify(conv.pending)) : null,
-          lastAgentMessage: masker.mask(lastAgent[0]?.text || ''),
+        const { masker, maskedText, context } = buildLlmInput({
+          text, rules, state: conv.state, reasonCode: conv.reason_code, pending: conv.pending, draft: conv.draft,
+          lastAgentText: lastAgent[0]?.text, customer: ndr.customer, addressOnFile: ndr.address?.line1, now,
         });
+        const res = await extractWithLlm(maskedText, context);
         llmEx = masker.unmaskDeep(res.extraction);
         await query('INSERT INTO llm_usage (conversation_id, model, purpose, input_tokens, output_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6)',
           [conv.id, MODEL, 'extract', res.usage.input_tokens || 0, res.usage.output_tokens || 0, res.costUsd]);

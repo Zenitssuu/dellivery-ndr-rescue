@@ -150,3 +150,12 @@ test('a pincode Claude repeats as line1 never replaces the street address', asyn
   assert.equal(m('302'), '302');
   assert.equal(m('Plot 12345'), 'Plot 12345');
 });
+
+test('"no landmark" goes on to the read-back instead of asking again', async () => {
+  for (const no of ['no', 'no landmark', 'nahi hai', 'नहीं']) {
+    const d = await play(start(), ['Flat 7, Rose Villa, pincode 411021', no], { [no]: reading({}, { intent: 'unclear' }) });
+    assert.equal(key(d), 'confirm_address', no);
+    assert.equal(d.pending.landmark, null);
+    assert.equal(d.write, null);
+  }
+});

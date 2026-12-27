@@ -46,8 +46,8 @@ Real WhatsApp Business API onboarding (templates, Meta approval) · payments (th
 |---|---|
 | Double-booked re-attempt after a retry or a lost TMS response | Deterministic Idempotency-Key per (tenant, AWB, action, payload); write ledger; read-back before giving up; chaos tests (30% 500s + 30% lost responses → exactly one booking). |
 | TMS flakiness / rate limit (30/min, random 500s) | Sliding-window limiter at 28/min per key, backoff with jitter, Retry-After honoured; poller reads ≤6 pages/tick so writes always have budget. |
-| LLM invents a promise (discount, refund, free delivery) | LLM only extracts intent and fields; replies come from vetted templates; a guard blocks any outgoing text containing such promises. |
-| PII leaking to a third-party model (Legal) | Name, phone, address and pincode are masked to tokens before any LLM call or log line. |
+| LLM invents a promise (discount, refund, free delivery) | LLM only extracts intent and fields; replies come from vetted templates. An ops reply that mentions one is held for a second confirmation. |
+| PII leaking to a third-party model (Legal) | Name, phone, address and pincode are masked to tokens before any LLM call or log line. Speech recognition on calls is a separate processor to clear with Legal. |
 | Wrong date understood ("parso", "Monday") | Dates resolved in code against IST; customer confirms the exact date and slot before any write. |
 | Wrong pincode → TMS rejects or courier fails again | Serviceability check before writing; ask again on failure. |
 | "Not ordered" when a relative ordered it | Ask once ("maybe a family member ordered it?"); if they insist, mark RTO and don't argue (Ritu). |

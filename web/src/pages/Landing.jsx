@@ -40,7 +40,7 @@ export default function Landing() {
           <ul className="facts">
             <li><b>4</b> languages, replies in the customer's script</li>
             <li><b>0</b> double-booked re-attempts, even when the TMS drops responses</li>
-            <li><b>₹0.05</b> LLM cost per rescued shipment</li>
+            <li><b>₹0.06</b> LLM cost per rescued shipment</li>
           </ul>
         </section>
 

@@ -104,6 +104,13 @@ const LANDMARK_PATTERNS = [
   /^(.+?)\s+(?:அருகில்|எதிரில்|பின்னால்)\s*$/,
 ];
 
+// Does this message carry address details (as opposed to a day, a time or small talk)?
+export function looksLikeAddress(text) {
+  if (ADDRESS_HINT.test(text) || pincodeOf(text)) return true;
+  const a = parseAddress(text);
+  return Boolean(a.landmark || (a.line1 && !mentionsTime(text)));
+}
+
 // Picks a 5–7 digit number as the pincode candidate (5 digits is a typo we must reject, not drop).
 export function pincodeOf(text) {
   const tagged = text.match(new RegExp(`${PIN_WORD.source}(\\d{5,7})`, 'i'));

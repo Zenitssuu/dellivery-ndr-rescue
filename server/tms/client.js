@@ -147,7 +147,8 @@ export class TmsClient {
   }
 
   log(level, msg, meta) {
-    this.logger?.[level]?.(msg, meta);
+    // A pincode lookup carries the pincode in its path; keep it out of the logs.
+    this.logger?.[level]?.(msg, meta?.path ? { ...meta, path: meta.path.replace(/pincodes\/.*/, 'pincodes/<PIN>') } : meta);
   }
 
   // ---------- reads ----------

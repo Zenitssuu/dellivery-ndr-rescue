@@ -13,7 +13,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer · Build). See [`doc
 | M4 Write-back + per-shipment timeline | ✅ idempotent write-back after an explicit yes; every event on the timeline |
 | M5 Ops console | ✅ live list + filters, conversation view, human takeover, ops actions, metrics, per-shipment timeline (`/ops`) |
 | M6 Safety (PII masking, no false promises, STOP) | ✅ masked LLM input + logs, template-only replies, STOP → TMS opt-out |
-| G1 Eval harness + ₹/rescue | ✅ 300/300 on the samples, ₹0.05 per rescued shipment ([report](docs/eval-report.md)) |
+| G1 Eval harness + ₹/rescue | ✅ 300/300 on the samples, ₹0.06 per rescued shipment ([report](docs/eval-report.md)) |
 | G2 Per-brand config | ✅ tone, allowed actions, languages per brand (`/ops/brands`) |
 | Bonus: voice call, pincode check, Hindi/Tamil script | ✅ outbound Twilio call to non-responders + browser phone demo, pincode serviceability check, Hindi (Devanagari) and Tamil script replies |
 
@@ -50,7 +50,7 @@ Set `EVAL_HOOKS_ENABLED=true`.
 
 ## How the agent decides
 1. **Hard rules first, with no model involved:** STOP (exact), HELP, abuse and discount/refund requests.
-2. **Claude Haiku 5.5** reads the customer's message *after PII masking*. Names, phones and any run of 3+ digits become tokens such as `<NUM_1>`. It returns structured fields only: intent, language, day offset, slot, and address parts.
+2. **Claude Haiku 5.5** reads the customer's message *after PII masking*. Names, phones, house numbers, streets, landmarks and pincodes become tokens such as `<NUM_1>` and `<ADDR_1>`. It returns structured fields only: intent, language, day offset, slot, and address parts.
 3. **A state machine in code** checks the date rules (IST, today to +3 days, no Sunday) and the pincode (TMS serviceability endpoint), then asks the customer to confirm. Nothing is written to the TMS before an explicit yes.
 4. **Replies are vetted templates** in English, Hindi (Devanagari), Hinglish and Tamil. The model never writes customer-facing text, so it cannot promise a refund, discount or free delivery.
 5. **Silence** gets one reminder after 60 min, then a hand-off to the ops desk 120 min after that, plus one voice call (below).
@@ -88,3 +88,4 @@ A customer who ignores the chat and the reminder gets **one phone call** from th
 | 27 Dec | Claude Code | Fixed the city on address changes (a new pincode kept the old city), ask-for-city step, ops city field, 15 new tests | Confirmed in the sandbox that the TMS keeps the old city when it's blank or missing; re-ran unit tests, the 300-sample replay with Claude and the 9 end-to-end scenarios |
 | 27 Dec | Claude Code | Chat page no longer shows a message twice; the customer's preferred time ("around 6 PM") is passed to the courier in the TMS note | Found the duplicate by using the live demo in Chrome; tried the call with a real microphone; checked the note shows on the TMS timeline |
 | 27 Dec | Claude Code | Fixed outbound phone calls: the Twilio trial refused our extra request parameters | Placed a real 60-second call to the verified number: speech recognised, delivery booked in the TMS, call logged on the timeline |
+| 27 Dec | Claude Code | Full address masking before Claude and in logs (street and landmark names were still visible); "no landmark" no longer repeats the question | The first version misread 3 of the 300 samples (a hidden "sorry" became the street); fixed it, then re-ran the replay, 18 messy addresses three times each, and the end-to-end scenarios |

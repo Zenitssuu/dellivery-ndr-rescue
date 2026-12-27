@@ -154,6 +154,9 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
     if (r.draft.address && (statedCity || ex.address?.pincode || ex.address?.landmark || ex.address?.line1)) intent = 'address_change';
     else if (r.draft.reattempt && (ex.day_offset != null || ex.slot)) intent = 'reschedule';
   }
+  // "No" / "no landmark" answers our landmark question: carry on without one.
+  const da = r.draft.address;
+  if (conv.state === 'collecting' && da?.askedLandmark && da.line1 && da.pincode && !da.landmark && ['deny', 'unclear', 'confirm'].includes(intent) && ruleConfirmation(text) === 'no') intent = 'address_change';
   if (intent === 'confirm' && ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED'].includes(conv.reasonCode)) intent = 'wants_delivery';
 
   switch (intent) {
@@ -190,7 +193,10 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
       const a = { ...(r.draft.address || {}) };
       if (r.pending?.action === 'address') Object.assign(a, { line1: r.pending.line1, landmark: r.pending.landmark, pincode: r.pending.pincode });
       const prevArea = areaOf(a.pincode);
-      for (const k of ['line1', 'landmark', 'pincode']) if (ex.address?.[k]) a[k] = String(ex.address[k]).trim();
+      // "Sorry, it's 411021" corrects the pincode. Whatever else was read as a street there, without a
+      // house number, must not replace the street we already have.
+      const keepStreet = /\d/.test(a.line1 || '') && ex.address?.pincode && !/\d/.test(ex.address?.line1 || '');
+      for (const k of ['line1', 'landmark', 'pincode']) if (ex.address?.[k] && !(k === 'line1' && keepStreet)) a[k] = String(ex.address[k]).trim();
       if (a.line1) a.line1 = splitCity(a.line1).line1;
       if (statedCity) a.city = statedCity;
       else if (prevArea && areaOf(a.pincode) && areaOf(a.pincode) !== prevArea) delete a.city; // said about the old pincode

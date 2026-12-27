@@ -28,7 +28,7 @@ const Extraction = z.object({
 
 const SYSTEM = `You read one WhatsApp message from an Indian e-commerce customer whose cash-on-delivery parcel could not be delivered, and extract structured fields. You do not reply to the customer.
 
-Messages can be in English, Hindi (Devanagari), Hinglish (Hindi in Latin letters) or Tamil, often mixed. Personal data has been replaced by tokens such as <NUM_1>, <NAME_1>, <PHONE_1>. Copy tokens exactly as written when they belong in a field (for example a pincode "<NUM_2>" or a house number "Flat <NUM_1>"). Never invent digits.
+Messages can be in English, Hindi (Devanagari), Hinglish (Hindi in Latin letters) or Tamil, often mixed. Personal data has been replaced by tokens such as <NUM_1>, <NAME_1>, <PHONE_1>. <ADDR_1>, <ADDR_2>... are hidden pieces of an address: a building, street, area or landmark name. Copy tokens exactly as written when they belong in a field (for example a pincode "<NUM_2>", or line1 "Flat <NUM_1>, <ADDR_1>, Sector <NUM_3>"). A token beside a word like "near", "opposite", "ke paas", "के पास" or "அருகில்", or sent alone right after we asked for a landmark, is the landmark ("near <ADDR_2>" gives landmark "<ADDR_2>"). Never invent digits or names.
 
 Fields:
 - language: the language the customer wrote in. Hindi words in Latin letters = "hinglish". Very short or language-neutral text ("STOP", "ok", a number) = "unknown".
