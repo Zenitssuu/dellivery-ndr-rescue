@@ -4,6 +4,7 @@
 // Output shape matches the LLM extractor (see llm.js).
 import { istDate, addDays } from '../lib/dates.js';
 import { detectLanguage } from './language.js';
+import { knownCity } from '../lib/cities.js';
 
 const has = (re, t) => re.test(t);
 
@@ -121,8 +122,12 @@ export function parseAddress(text) {
   body = body.replace(/^\s*(it is|it's|its|address is|new address is|correct address is|mera address|naya address)\s*/i, '');
   const segs = body.split(/,/).map((s) => s.trim().replace(/[.।]+$/, '')).filter(Boolean);
   let landmark = null;
+  let city = null;
   const line = [];
   for (const seg of segs) {
+    // "Pune", "Pune - 411021", "Pune pincode 411021", "Pune hai"
+    const named = knownCity(seg.replace(new RegExp(`(?:${PIN_WORD.source})?\\d{5,7}`, 'i'), '').replace(/\s+(hai|है)\s*$/i, '').replace(/^[\s-]+|[\s-]+$/g, ''));
+    if (named) { city = named; continue; }
     if (PIN_WORD.test(seg) && /\d{5,7}/.test(seg)) continue;
     if (/^\d{5,7}$/.test(seg)) continue;
     let lm = null;
@@ -138,7 +143,7 @@ export function parseAddress(text) {
   }
   const line1 = line.filter(Boolean).join(', ') || null;
   const looksLikeAddress = line1 && /\d/.test(line1) && line1.length >= 6;
-  return { line1: looksLikeAddress ? line1 : null, landmark, pincode };
+  return { line1: looksLikeAddress ? line1 : null, landmark, pincode, city };
 }
 
 // ---------- full extractor ----------
@@ -149,7 +154,7 @@ export function extractByRules(text, { now = new Date(), state = 'collecting', r
     confirmation: state === 'confirming' ? confirmation(text) : 'none',
     day_offset: dayOffsetOf(text, now),
     slot: slotOf(text),
-    address: { line1: null, landmark: null, pincode: null },
+    address: { line1: null, landmark: null, pincode: null, city: null },
     source: 'rules',
   };
   if (isStop(text)) return { ...out, intent: 'opt_out' };
@@ -159,9 +164,9 @@ export function extractByRules(text, { now = new Date(), state = 'collecting', r
 
   const addr = parseAddress(text);
   const addressy = ADDRESS_HINT.test(text) || addr.line1;
-  if (addressy || (addr.pincode && (reason === 'ADDRESS_ISSUE' || state === 'collecting_address'))) {
+  if (addressy || ((addr.pincode || addr.city) && (reason === 'ADDRESS_ISSUE' || state === 'collecting_address'))) {
     out.address = addr;
-    if (addr.line1 || addr.pincode || addr.landmark) return { ...out, intent: 'address_change' };
+    if (addr.line1 || addr.pincode || addr.landmark || addr.city) return { ...out, intent: 'address_change' };
   }
   if (wantsOnline(text)) return { ...out, intent: 'pay_online' };
   if (OFFTOPIC.test(text) && !out.slot) return { ...out, intent: 'off_topic', day_offset: null };

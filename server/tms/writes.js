@@ -16,7 +16,8 @@ export function shipmentReflects(action, payload, shipment) {
     case 'reattempt':
       return shipment.next_attempt?.date === payload.date && shipment.next_attempt?.slot === payload.slot;
     case 'address':
-      return shipment.address?.line1 === payload.line1 && String(shipment.address?.pincode) === String(payload.pincode);
+      return shipment.address?.line1 === payload.line1 && String(shipment.address?.pincode) === String(payload.pincode)
+        && (!payload.city || shipment.address?.city === payload.city);
     case 'payment_mode':
       return shipment.payment_mode === 'prepaid' || shipment.payment_mode === 'PREPAID';
     case 'rto':

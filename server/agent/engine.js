@@ -6,6 +6,7 @@ import { say } from './templates.js';
 import { nextValidDates, resolveDayOffset, istDate, addDays } from '../lib/dates.js';
 import { isStop, isHelp, isAbusive, asksDiscount, confirmation as ruleConfirmation } from './rules.js';
 import { detectLanguage, normalizeLang } from './language.js';
+import { areaOf, cleanCity, resolveCity, splitCity } from '../lib/cities.js';
 
 export const TERMINAL = new Set(['resolved', 'rto', 'opted_out', 'closed']);
 const DEFAULT_ALLOWED = ['reattempt', 'address_update', 'prepaid', 'rto'];
@@ -17,6 +18,10 @@ const REDIRECT_KIND = {
   COD_NOT_READY: 'cod',
   CUSTOMER_REFUSED: 'refused',
 };
+
+// Claude sometimes repeats a corrected pincode as line1 ("Sorry, 400021 hai"). That must never replace
+// the street address we already have.
+const streetOnly = (s) => (/^[\s\p{P}]*(pin\s?code|pin)?[\s\p{P}]*\d{5,7}[\s\p{P}]*$/iu.test(s || '') ? null : s);
 
 // Merge rule-based and LLM extractions. Rules win where a miss is costly (STOP, abuse, discount,
 // HELP) and for digits (the LLM must not "fix" a wrong pincode).
@@ -32,9 +37,10 @@ export function mergeExtractions(text, rules, llm) {
   const la = llm.address || {};
   const ra = rules.address || {};
   m.address = {
-    line1: la.line1 || ra.line1 || null,
+    line1: streetOnly(la.line1) || ra.line1 || null,
     landmark: la.landmark || ra.landmark || null,
     pincode: ra.pincode || (la.pincode && /\d/.test(la.pincode) ? la.pincode.replace(/\D/g, '') : null),
+    city: cleanCity(la.city) || ra.city || null,
   };
   m.language = detectLanguage(text, llm.language) ?? (llm.language !== 'unknown' ? llm.language : null);
   return m;
@@ -49,6 +55,17 @@ function ctxFor(conv, extra = {}) {
     dates: nextValidDates(conv.now),
     ...extra,
   };
+}
+
+// The city in this message, if any. When we just asked for the city and Claude is unavailable, a short
+// reply made only of letters ("Thane", "Nashik hai") is the answer; the read-back lets them correct it.
+function cityIn(conv, text, ex) {
+  const fromFields = cleanCity(ex.address?.city) || splitCity(ex.address?.line1).city;
+  if (fromFields) return fromFields;
+  if (ex.source !== 'rules' || !conv.draft?.address?.cityAsks || conv.state !== 'collecting') return null;
+  if (!['unclear', 'address_change'].includes(ex.intent) || ruleConfirmation(text) !== 'none') return null;
+  const t = text.trim().replace(/[.!।]+$/, '').replace(/\s+(hai|है)$/i, '');
+  return t.split(/\s+/).length <= 3 ? cleanCity(t) : null;
 }
 
 function allowed(conv, action) {
@@ -102,12 +119,14 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
 
   // ---- answering our confirmation question ----
   const conf = ex.confirmation !== 'none' ? ex.confirmation : (conv.state === 'confirming' ? ruleConfirmation(text) : 'none');
-  const hasNewInfo = ex.day_offset != null || ex.slot || ex.address?.line1 || ex.address?.pincode || ex.address?.landmark ||
+  const statedCity = cityIn(conv, text, ex);
+  const cityChanged = r.pending?.action === 'address' && statedCity && statedCity !== r.pending.city;
+  const hasNewInfo = cityChanged || ex.day_offset != null || ex.slot || ex.address?.line1 || ex.address?.pincode || ex.address?.landmark ||
     ['pay_online', 'return_or_cancel'].includes(ex.intent);
   if (conv.state === 'confirming' && r.pending) {
     if (conf === 'yes' && !hasNewInfo) {
       r.state = 'writing';
-      r.write = pendingToWrite(r.pending, conv);
+      r.write = pendingToWrite(r.pending);
       r.events.push({ type: 'OUTCOME_CONFIRMED', detail: r.pending });
       return r;
     }
@@ -124,7 +143,7 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
   if ((intent === 'confirm' || intent === 'unclear' || intent === 'deny') && conv.state === 'confirming' && r.pending) intent = r.pending.action === 'address' ? 'address_change' : 'reschedule';
   // Correction while a draft is open: a bare pincode / slot belongs to what we were collecting.
   if (intent === 'unclear' || intent === 'confirm') {
-    if (r.draft.address && (ex.address?.pincode || ex.address?.landmark || ex.address?.line1)) intent = 'address_change';
+    if (r.draft.address && (statedCity || ex.address?.pincode || ex.address?.landmark || ex.address?.line1)) intent = 'address_change';
     else if (r.draft.reattempt && (ex.day_offset != null || ex.slot)) intent = 'reschedule';
   }
   if (intent === 'confirm' && ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED'].includes(conv.reasonCode)) intent = 'wants_delivery';
@@ -159,7 +178,11 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
       if (!allowed(conv, 'address_update')) return handoff(r, reply, 'address_not_allowed');
       const a = { ...(r.draft.address || {}) };
       if (r.pending?.action === 'address') Object.assign(a, { line1: r.pending.line1, landmark: r.pending.landmark, pincode: r.pending.pincode });
+      const prevArea = areaOf(a.pincode);
       for (const k of ['line1', 'landmark', 'pincode']) if (ex.address?.[k]) a[k] = String(ex.address[k]).trim();
+      if (a.line1) a.line1 = splitCity(a.line1).line1;
+      if (statedCity) a.city = statedCity;
+      else if (prevArea && areaOf(a.pincode) && areaOf(a.pincode) !== prevArea) delete a.city; // said about the old pincode
       r.draft.address = a;
       r.state = 'collecting';
       r.pending = null;
@@ -184,8 +207,15 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
       }
       a.pincode = pin;
       if (!a.line1) { reply('ask_line1'); return r; }
+      const city = resolveCity({ pincode: pin, stated: a.city, onFile: { city: conv.city, pincode: conv.pincode } });
+      if (!city) {
+        a.cityAsks = (a.cityAsks || 0) + 1;
+        if (a.cityAsks > 2) return handoff(r, reply, 'city_unknown');
+        reply('ask_city', { pincode: pin });
+        return r;
+      }
       if (!a.landmark && !a.askedLandmark) { a.askedLandmark = true; reply('ask_landmark'); return r; }
-      r.pending = { action: 'address', line1: a.line1, landmark: a.landmark || null, pincode: a.pincode, city: conv.city || null };
+      r.pending = { action: 'address', line1: a.line1, landmark: a.landmark || null, pincode: a.pincode, city };
       r.state = 'confirming';
       reply('confirm_address', { address: r.pending });
       return r;
@@ -216,7 +246,8 @@ export async function decide(conv, text, ex, { checkPincode } = {}) {
     default: {
       r.unclearCount += 1;
       if (r.unclearCount >= 3) return handoff(r, reply, 'not_understood');
-      if (conv.reasonCode === 'ADDRESS_ISSUE' && !r.draft.address) reply('ask_address');
+      if (conv.state === 'collecting' && r.draft.address?.cityAsks && r.draft.address.pincode && !r.draft.address.askedLandmark) reply('ask_city', { pincode: r.draft.address.pincode });
+      else if (conv.reasonCode === 'ADDRESS_ISSUE' && !r.draft.address) reply('ask_address');
       else reply(`redirect.${REDIRECT_KIND[conv.reasonCode] || 'reattempt'}`);
       return r;
     }
@@ -231,10 +262,10 @@ function handoff(r, reply, why) {
   return r;
 }
 
-export function pendingToWrite(p, conv) {
+export function pendingToWrite(p) {
   switch (p.action) {
     case 'reattempt': return { action: 'reattempt', payload: { date: p.date, slot: p.slot, note: `NDR rescue: customer chose ${p.slot}` } };
-    case 'address': return { action: 'address', payload: { line1: p.line1, landmark: p.landmark || '', city: p.city || conv.city || '', pincode: p.pincode } };
+    case 'address': return { action: 'address', payload: { line1: p.line1, landmark: p.landmark || '', city: p.city || '', pincode: p.pincode } };
     case 'prepaid': return { action: 'payment_mode', payload: { mode: 'prepaid' } };
     case 'rto': return { action: 'rto', payload: { reason: p.reason || 'customer_refused' } };
     default: throw new Error(`unknown pending action ${p.action}`);

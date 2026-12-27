@@ -47,9 +47,9 @@ test('language detection by script and Hinglish lexicon', () => {
 
 test('address parsing splits line1 / landmark / pincode across languages', () => {
   assert.deepEqual(parseAddress('The address is wrong. It is Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038'),
-    { line1: 'Flat 302, Shanti Apartments, Sector 21', landmark: 'SBI ATM', pincode: '560038' });
+    { line1: 'Flat 302, Shanti Apartments, Sector 21', landmark: 'SBI ATM', pincode: '560038', city: null });
   assert.deepEqual(parseAddress('முகவரி தவறு. B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020'),
-    { line1: 'B-17, Green Park Extension', landmark: 'Hanuman temple', pincode: '600020' });
+    { line1: 'B-17, Green Park Extension', landmark: 'Hanuman temple', pincode: '600020', city: null });
   assert.equal(parseAddress('Sorry, 411021 hai').line1, null);
 });
 

@@ -153,6 +153,12 @@ const T = {
     hi: () => `धन्यवाद। मकान/फ़्लैट नंबर और गली भी भेज दीजिए।`,
     ta: () => `நன்றி. வீடு/பிளாட் எண் மற்றும் தெருவையும் அனுப்புங்கள்.`,
   },
+  ask_city: {
+    en: (c) => `Thanks. Which city is pincode ${c.pincode} in?`,
+    hinglish: (c) => `Thanks. Pincode ${c.pincode} kis city mein hai?`,
+    hi: (c) => `धन्यवाद। पिनकोड ${c.pincode} किस शहर में है?`,
+    ta: (c) => `நன்றி. பின்கோடு ${c.pincode} எந்த நகரத்தில் உள்ளது?`,
+  },
   confirm_address: {
     en: (c) => `To confirm, the new address is: ${fmtAddress(c.address)}. Is that correct?`,
     hinglish: (c) => `Confirm kar dein, naya address: ${fmtAddress(c.address)}. Sahi hai?`,

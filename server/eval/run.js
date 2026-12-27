@@ -27,7 +27,7 @@ async function pool(items, n, fn) {
 }
 
 const t0 = Date.now();
-const results = await pool(samples, rulesOnly ? 1 : 6, async (s) => {
+const results = await pool(samples, rulesOnly ? 1 : 10, async (s) => {
   const sim = await simulate(s, { now, extract: rulesOnly ? 'rules' : 'llm', llm: extractWithLlm });
   return { s, sim, g: grade(s, sim, now) };
 });

@@ -2,6 +2,7 @@
 // manual actions, metrics, per-brand config, and a "simulate NDR" helper for demos.
 import { Router } from 'express';
 import { query } from '../db/index.js';
+import { resolveCity } from '../lib/cities.js';
 import { login, requireOps } from '../lib/auth.js';
 import { metrics } from '../ops/metrics.js';
 import { clientFor, mainTenant } from '../tms/tenants.js';
@@ -166,9 +167,10 @@ opsRouter.post('/conversations/:id/actions', async (req, res, next) => {
       if (pending.action === 'address') {
         const pin = await client.checkPincode(pending.pincode);
         if (!pin.valid || pin.serviceable === false) return { status: 422, body: { error: `pincode ${pending.pincode} is not serviceable` } };
-        pending.city = ndr.address?.city;
+        pending.city = resolveCity({ pincode: pending.pincode, stated: b.city, onFile: ndr.address || {} });
+        if (!pending.city) return { status: 422, body: { error: `enter the city for pincode ${pending.pincode}` } };
       }
-      const write = pendingToWrite(pending, { city: ndr.address?.city });
+      const write = pendingToWrite(pending);
       const result = await performWrite({ client, awb: conv.awb, action: write.action, payload: write.payload, conversationId: conv.id });
       await addTimeline({ tenantId: conv.tenant_id, awb: conv.awb, conversationId: conv.id, type: 'OPS_ACTION', detail: { by: req.user.sub, action: pending.action, ok: result.ok } });
       if (!result.ok) return { status: result.rejected ? 422 : 503, body: { error: result.message || 'TMS write failed', pending: result.pending } };

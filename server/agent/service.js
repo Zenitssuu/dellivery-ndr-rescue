@@ -51,6 +51,7 @@ function snapshot(conv, ndr, brand, now = new Date()) {
     cod: Number(ndr.cod_amount) || 0,
     customerFirstName: String(ndr.customer?.name || '').split(/\s+/)[0] || 'there',
     city: ndr.address?.city,
+    pincode: ndr.address?.pincode,
     language: conv.language,
     allowedActions: brand.allowed_actions,
     allowedLanguages: brand.languages,

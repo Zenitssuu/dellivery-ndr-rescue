@@ -267,6 +267,8 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 > - The rules' yes/no wins when present.
 > - Day and slot: Claude first, rules as fallback.
 > - **Pincode: the rules' digits win.** Claude's pincode is used only if the rules found none, and only its digits are kept.
+> - A `line1` that is only a pincode is dropped, so a pincode correction can't overwrite the street.
+> - City: Claude's reading first, rules as fallback; blanks and anything with digits are ignored.
 > - Language: `detectLanguage` (6.7), using Claude's guess only as a tie-breaker.
 
 ### 6.7 Language detection
@@ -321,17 +323,22 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 > **Trigger** · intent `address_change`, or a bare pincode/landmark while an address draft is open
 > **Does**
 > 1. If the brand disallows address updates → hand off.
-> 2. Merge `line1`, `landmark` and `pincode` into `draft.address`.
+> 2. Merge `line1`, `landmark`, `pincode` and any city the customer named into `draft.address`.
 > 3. Nothing yet → `ask_address`; no pincode → `ask_pincode`.
 > 4. **Pincode check:** the format must be 6 digits starting 1–9. Otherwise it's rejected without a TMS call (`pincode_invalid`, `PINCODE_REJECTED`). A valid format is checked with `GET /v1/pincodes/{pin}`:
 >    - not valid → `pincode_invalid`;
 >    - not serviceable → `pincode_unserviceable` and `PINCODE_UNSERVICEABLE`; **a second unserviceable pincode hands off** to ops;
 >    - TMS down during the check → continue (the write will be the final judge).
 > 5. Missing house/street → `ask_line1`.
-> 6. **Landmark asked once** (`askedLandmark`); if the customer skips it, we go on without one.
-> 7. Then `pending = {address, line1, landmark, pincode, city}`, `confirming`, and the `confirm_address` read-back.
+> 6. **City** (`server/lib/cities.js` → `resolveCity`), first match wins:
+>    - the city the customer named, unless it's a pilot city that contradicts the checked pincode (then the pincode's city is used);
+>    - the city on file, if the new pincode is in the same area (same first 3 digits);
+>    - a small table of pincode areas for the 10 pilot cities;
+>    - otherwise `ask_city`. Thane/Navi Mumbai (4006, 4007) and Tiruppur (6416) share an area with a bigger city, so we ask rather than guess. After two unanswered asks it hands off (`city_unknown`).
+> 7. **Landmark asked once** (`askedLandmark`); if the customer skips it, we go on without one.
+> 8. Then `pending = {address, line1, landmark, pincode, city}`, `confirming`, and the `confirm_address` read-back.
 >
-> **Implication** · "the pincode is 41102" → rejected, ask again; "sorry 411021" → checked, confirmed. The TMS never receives a bad pincode from us.
+> **Implication** · "the pincode is 41102" → rejected, ask again; "sorry 411021" → checked, confirmed. The TMS never receives a bad pincode from us. The city is always sent, because the TMS **keeps the old city** when it's blank or missing, which would leave a "Mumbai, 411021" label on a Pune parcel.
 
 ### 7.5 Pay online (COD → prepaid)
 > **Trigger** · intent `pay_online`
@@ -385,7 +392,7 @@ lock(conversation) → save message + CUSTOMER_REPLIED event → opted_out? stop
 > - **anything else** → hand off (`tms_rejected`).
 
 ### 8.4 Retries exhausted: read back
-> **Does** · fetch the shipment and check whether it already reflects the change (`shipmentReflects`: next attempt date+slot, address line+pincode, payment mode prepaid, status RTO, `opted_out`). If it does, mark `succeeded` ("verified by read-back") and treat it as success.
+> **Does** · fetch the shipment and check whether it already reflects the change (`shipmentReflects`: next attempt date+slot, address line+pincode+city, payment mode prepaid, status RTO, `opted_out`). If it does, mark `succeeded` ("verified by read-back") and treat it as success.
 > **Otherwise** · leave the ledger row `pending`, add `TMS_WRITE_FAILED` (willRetry). The conversation goes to `writing` and the customer gets `write_pending` ("noted; our system is slow, I'll confirm here as soon as it's saved").
 
 ### 8.5 Background completion
@@ -501,7 +508,7 @@ All under `/ops`, backed by `server/routes/ops.js`.
 | **Take over** | `handled_by = human`, `HUMAN_TAKEOVER`. The bot goes silent; customer messages show for ops (`CUSTOMER_MESSAGE_FOR_OPS`) | `POST …/takeover` |
 | **Return to bot** | `handled_by = bot`; `handed_to_ops` becomes `collecting`; unclear count reset; `RETURNED_TO_BOT` | `POST …/release` |
 | **Ops reply** | Also takes the chat over; the promise guard applies (9.2); blocked if opted out; shown to the customer as "Support team" | `POST …/messages` |
-| **Act for the customer** | Re-attempt (date validated: today to +3, no Sunday), address (6-digit pincode, then a TMS serviceability check), prepaid, RTO. Same `performWrite` path, so repeats are deduped ("already written earlier"). Sends the normal "done" message unless opted out; `OPS_ACTION` event | `POST …/actions` |
+| **Act for the customer** | Re-attempt (date validated: today to +3, no Sunday), address (6-digit pincode, then a TMS serviceability check; the city is worked out as in 7.4, and ops must type it if it can't be), prepaid, RTO. Same `performWrite` path, so repeats are deduped ("already written earlier"). Sends the normal "done" message unless opted out; `OPS_ACTION` event | `POST …/actions` |
 | **📞 Call** | Rings the customer; the bot runs the call (11) | `POST …/call` |
 | **Simulate NDR** | Creates a real sandbox NDR and opens a `demo` chat | `POST /simulate` |
 | **Brands** | Edit tone, allowed actions and languages (13) | `GET/PUT /brands` |

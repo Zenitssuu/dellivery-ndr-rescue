@@ -51,7 +51,7 @@ export default function Conversation() {
   const [warn, setWarn] = useState('');
   const [busy, setBusy] = useState('');
   const [tms, setTms] = useState(null);
-  const [act, setAct] = useState({ action: 'reattempt', date: nextDates()[0], slot: 'morning', line1: '', landmark: '', pincode: '' });
+  const [act, setAct] = useState({ action: 'reattempt', date: nextDates()[0], slot: 'morning', line1: '', landmark: '', pincode: '', city: '' });
   const [actMsg, setActMsg] = useState('');
   const bottom = useRef(null);
   const lastCount = useRef(0);
@@ -83,7 +83,7 @@ export default function Conversation() {
   async function doAction() {
     setActMsg('');
     const body = act.action === 'reattempt' ? { action: 'reattempt', date: act.date, slot: act.slot }
-      : act.action === 'address' ? { action: 'address', line1: act.line1, landmark: act.landmark, pincode: act.pincode }
+      : act.action === 'address' ? { action: 'address', line1: act.line1, landmark: act.landmark, pincode: act.pincode, city: act.city }
         : { action: act.action };
     await run('action', async () => {
       try {
@@ -175,6 +175,7 @@ export default function Conversation() {
                   <div className="row">
                     <input placeholder="Landmark" value={act.landmark} onChange={(e) => setAct({ ...act, landmark: e.target.value })} />
                     <input placeholder="Pincode" value={act.pincode} onChange={(e) => setAct({ ...act, pincode: e.target.value })} />
+                    <input placeholder="City (optional)" value={act.city} onChange={(e) => setAct({ ...act, city: e.target.value })} />
                   </div>
                 </>
               )}

@@ -22,6 +22,7 @@ const Extraction = z.object({
     line1: z.string().nullable(),
     landmark: z.string().nullable(),
     pincode: z.string().nullable(),
+    city: z.string().nullable(),
   }),
 });
 
@@ -47,7 +48,7 @@ Fields:
 - confirmation: "yes" or "no" if the message answers our previous yes/no question, else "none".
 - day_offset: days from TODAY for the delivery day the customer asked for: today=0, tomorrow/kal/कल/நாளை=1, day after tomorrow/parso/परसों/நாளை மறுநாள்=2; for a weekday name, count forward from today using the date given. null if no day.
 - slot: morning (subah/सुबह/காலை), afternoon (dopahar/दोपहर/மதியம்), evening (shaam/शाम/மாலை, also night). null if none.
-- address: only for address_change. line1 = house/flat number, building, street, area (exclude the landmark, city and pincode). landmark = the reference place without words like "near", "ke paas", "के पास", "அருகில்". pincode = the postal code as written (keep it even if it looks wrong). Use null for anything not given.`;
+- address: only for address_change. line1 = house/flat number, building, street, area (exclude the landmark, city and pincode; when both a suburb/locality and a city are given, the suburb stays in line1). landmark = the reference place without words like "near", "ke paas", "के पास", "அருகில்". pincode = the postal code as written (keep it even if it looks wrong). city = the city or town, only if the customer names it in this message (if our last message asked which city, a bare place name is the city and the intent is address_change); never guess it from the pincode or area. Use null for anything not given.`;
 
 let client;
 function getClient() {

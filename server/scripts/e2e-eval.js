@@ -15,7 +15,7 @@ const dayWord = { 1: ['tomorrow', 'kal', 'कल', 'நாளை'], 2: ['day aft
 const scenarios = [
   { name: 'reattempt (hinglish)', reason: 'CUSTOMER_NOT_REACHABLE', lang: 'hi', turns: [`Main ghar pe nahi tha, ${dayWord[1]} shaam theek hai`, 'Haan sahi hai'], check: (s) => s.next_attempt?.date === addDays(istDate(), off) && s.next_attempt?.slot === 'evening' },
   { name: 'reattempt (tamil)', reason: 'FUTURE_DELIVERY_REQUESTED', lang: 'ta', turns: [`${dayWord[3]} காலை வாருங்கள்`, 'ஆம், சரி'], check: (s) => s.next_attempt?.slot === 'morning' },
-  { name: 'address with bad pincode first (hinglish)', reason: 'ADDRESS_ISSUE', lang: 'hi', turns: ['Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102', 'Sorry, 411021 hai', 'Haan sahi hai'], check: (s) => String(s.address?.pincode) === '411021' && /302/.test(s.address?.line1) },
+  { name: 'address with bad pincode first (hinglish)', reason: 'ADDRESS_ISSUE', lang: 'hi', turns: ['Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102', 'Sorry, 411021 hai', 'Haan sahi hai'], check: (s) => String(s.address?.pincode) === '411021' && s.address?.city === 'Pune' && /302/.test(s.address?.line1) },
   { name: 'prepaid (hindi)', reason: 'COD_NOT_READY', lang: 'hi', turns: ['नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?', 'हाँ, सही है'], check: (s) => /prepaid/i.test(s.payment_mode) },
   { name: 'rto (english)', reason: 'CUSTOMER_REFUSED', lang: 'en', turns: ['I never ordered this. Cancel it.', 'Yes, correct'], check: (s) => /RTO/i.test(s.status) },
   { name: 'STOP', reason: 'CUSTOMER_NOT_REACHABLE', lang: 'en', turns: ['STOP', 'hello?'], check: (s) => s.opted_out === true, expectReplies: [1, 0] },
